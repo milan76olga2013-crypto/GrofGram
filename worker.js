@@ -19,6 +19,8 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS variants(id INTEGER PRIMARY KEY AUTOINCREMENT,nft_id INTEGER,name TEXT,image TEXT,color1 TEXT,color2 TEXT,weight INTEGER DEFAULT 10,hidden INTEGER DEFAULT 0)",
   "CREATE TABLE IF NOT EXISTS clans(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT UNIQUE COLLATE NOCASE,tag TEXT UNIQUE COLLATE NOCASE,emblem TEXT,color TEXT,owner INTEGER,chat_id INTEGER DEFAULT 0,created INTEGER)",
   "CREATE TABLE IF NOT EXISTS views(user_id INTEGER,viewer INTEGER,at INTEGER,PRIMARY KEY(user_id,viewer))",
+  "CREATE TABLE IF NOT EXISTS payments(charge TEXT PRIMARY KEY,user_id INTEGER,stars INTEGER,rubies INTEGER,created INTEGER)",
+  "CREATE TRIGGER IF NOT EXISTS t_pay AFTER INSERT ON payments BEGIN UPDATE users SET rubies=rubies+NEW.rubies WHERE id=NEW.user_id; END",
   "INSERT OR IGNORE INTO users(id,name,username,bio,verified,created) VALUES(1,'GrofGram','grofgram','Официальный аккаунт',1,0)"
 ];
 let ready = false;
@@ -43,7 +45,7 @@ const isPremium = u => u.premium_until > now();
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 
 async function hook(env, origin, again) {
-  const body = { url: origin + "/tg", secret_token: await sha("hook" + botToken(env)), allowed_updates: ["message"] };
+  const body = { url: origin + "/tg", secret_token: await sha("hook" + botToken(env)), allowed_updates: ["message", "callback_query", "pre_checkout_query"] };
   let r = await tg(env, "setWebhook", body);
   // Telegram иногда не может найти адрес workers.dev по имени: тогда передаём IP сами
   if (!r.ok && /resolve host/i.test(r.description || "")) {
@@ -94,6 +96,8 @@ async function status(env, origin) {
   if (!set.ok) return [...out, "❌ Не удалось подключить бота: " + set.description];
   const info = await tg(env, "getWebhookInfo", {});
   out.push("✅ Бот подключён к серверу");
+  const ch = await tg(env, "getChatMember", { chat_id: CHANNEL, user_id: me.result.id });
+  out.push(ch.ok && ch.result.status === "administrator" ? "✅ Бот админ канала " + CHANNEL : "❌ Добавь бота в администраторы канала " + CHANNEL + ", иначе проверка подписки не работает");
   if (info.result && info.result.last_error_message) out.push("⚠️ Последняя ошибка доставки: " + info.result.last_error_message);
   out.push("Теперь напиши @" + me.result.username + " команду /start");
   return out;
@@ -116,16 +120,78 @@ async function getNumber(env, tgId) {
   throw new Err("Не удалось выдать номер");
 }
 
-async function bot(env, update, origin) {
+const CHANNEL = "@GrofGram", CHANNEL_URL = "https://t.me/GrofGram";
+const RUBIES_PER_STAR = 100; // 10 звёзд = 1000 рубинов
+const PACKS = [10, 50, 100, 500];
+const KEYBOARD = { keyboard: [[{ text: "📱 Получить номер" }], [{ text: "⭐ Купить рубины" }]], resize_keyboard: true };
+
+// true / false, а null если бот не может проверить (не админ канала)
+async function subscribed(env, tgId) {
+  const r = await tg(env, "getChatMember", { chat_id: CHANNEL, user_id: tgId });
+  if (!r.ok) return null;
+  const m = r.result;
+  return ["creator", "administrator", "member"].includes(m.status) || (m.status === "restricted" && m.is_member === true);
+}
+const askSub = (env, chat, sub) => tg(env, "sendMessage", sub === null
+  ? { chat_id: chat, text: "Проверка подписки пока не работает. Попробуй позже." }
+  : { chat_id: chat, text: "Чтобы пользоваться ботом, подпишись на наш канал 👇", reply_markup: { inline_keyboard: [[{ text: "📢 Подписаться", url: CHANNEL_URL }], [{ text: "✅ Я подписался", callback_data: "check" }]] } });
+
+const buyer = (env, tgId) => one(env, "SELECT id,rubies FROM users WHERE tg_id=? AND banned=0", tgId);
+const packOf = payload => PACKS.find(n => payload === "stars:" + n);
+
+const welcome = (env, chat) => tg(env, "sendMessage", { chat_id: chat, text: "Привет! Это бот GrofGram.\nЗдесь ты получаешь номер и коды для входа.", reply_markup: KEYBOARD });
+const buyMenu = (env, chat) => tg(env, "sendMessage", { chat_id: chat, text: "Выбери, сколько рубинов купить:", reply_markup: { inline_keyboard: PACKS.map(n => [{ text: n * RUBIES_PER_STAR + " 💎 — " + n + " ⭐", callback_data: "buy:" + n }]) } });
+
+async function bot(env, update) {
+  // подтверждение оплаты перед списанием звёзд
+  const pq = update.pre_checkout_query;
+  if (pq) {
+    const stars = packOf(pq.invoice_payload);
+    const ok = !!stars && pq.currency === "XTR" && pq.total_amount === stars && !!await buyer(env, pq.from.id);
+    await tg(env, "answerPreCheckoutQuery", { pre_checkout_query_id: pq.id, ok, ...(ok ? {} : { error_message: "Счёт не подходит. Сначала зарегистрируйся и создай новый." }) });
+    return;
+  }
+
+  const cq = update.callback_query;
+  if (cq) {
+    await tg(env, "answerCallbackQuery", { callback_query_id: cq.id });
+    const chat = cq.from.id;
+    const sub = await subscribed(env, chat);
+    if (!sub) return askSub(env, chat, sub);
+    if (cq.data === "check") return welcome(env, chat);
+    const stars = packOf("stars:" + String(cq.data).split(":")[1]);
+    if (!String(cq.data).startsWith("buy:") || !stars) return;
+    if (!await buyer(env, chat)) return tg(env, "sendMessage", { chat_id: chat, text: "Сначала зарегистрируйся в GrofGram, потом покупай рубины." });
+    const title = stars * RUBIES_PER_STAR + " рубинов";
+    return tg(env, "sendInvoice", { chat_id: chat, title, description: title + " для GrofGram", payload: "stars:" + stars, currency: "XTR", prices: [{ label: title, amount: stars }] });
+  }
+
   const m = update.message;
   if (!m || m.chat.type !== "private") return;
+
+  const pay = m.successful_payment;
+  if (pay) {
+    const u = await one(env, "SELECT id FROM users WHERE tg_id=?", m.from.id);
+    const stars = packOf(pay.invoice_payload);
+    if (!u || !stars || pay.currency !== "XTR") return;
+    // повторное уведомление с тем же charge не начислит второй раз
+    await run(env, "INSERT OR IGNORE INTO payments(charge,user_id,stars,rubies,created) VALUES(?,?,?,?,?)", pay.telegram_payment_charge_id, u.id, stars, stars * RUBIES_PER_STAR, now());
+    const b = await one(env, "SELECT rubies FROM users WHERE id=?", u.id);
+    return tg(env, "sendMessage", { chat_id: m.chat.id, text: "Спасибо! Начислено " + stars * RUBIES_PER_STAR + " 💎\nБаланс: " + b.rubies, reply_markup: KEYBOARD });
+  }
+
   const text = m.text || "";
-  const keyboard = { keyboard: [[{ text: "📱 Получить номер" }]], resize_keyboard: true };
-  if (text.startsWith("/start")) {
-    await tg(env, "sendMessage", { chat_id: m.chat.id, text: "Привет! Это бот GrofGram.\nНажми кнопку, получи номер и введи его на сайте:\n" + origin + "\nКод для входа придёт сюда.", reply_markup: keyboard });
-  } else if (text.includes("номер") || text === "/number") {
+  if (text === "/paysupport") return tg(env, "sendMessage", { chat_id: m.chat.id, text: "Проблема с оплатой? Напиши админу через канал " + CHANNEL + " и укажи дату и сумму покупки." });
+  if (text === "/terms") return tg(env, "sendMessage", { chat_id: m.chat.id, text: "Рубины — внутренняя валюта GrofGram. Их нельзя вывести в деньги или звёзды. Начисляются сразу после оплаты. Вопросы по оплате: /paysupport" });
+
+  const sub = await subscribed(env, m.from.id);
+  if (!sub) return askSub(env, m.chat.id, sub);
+
+  if (text === "/start buy" || text === "/buy" || text.includes("Купить рубины")) return buyMenu(env, m.chat.id);
+  if (text.startsWith("/start")) return welcome(env, m.chat.id);
+  if (text.includes("номер") || text === "/number") {
     const phone = await getNumber(env, m.from.id);
-    await tg(env, "sendMessage", { chat_id: m.chat.id, parse_mode: "HTML", text: "Твой номер GrofGram:\n<code>" + phone + "</code>\n\nВведи его на " + origin, reply_markup: keyboard });
+    return tg(env, "sendMessage", { chat_id: m.chat.id, parse_mode: "HTML", text: "Ваш номер: <code>" + phone + "</code>", reply_markup: KEYBOARD });
   }
 }
 
@@ -180,10 +246,12 @@ async function api(env, path, b, req) {
     await limit(env, "sc:" + ip, 10, 600000);
     const n = await one(env, "SELECT tg_id FROM numbers WHERE phone=?", phone);
     if (!n) throw new Err("Такого номера нет. Получи его у бота");
+    const sub = await subscribed(env, n.tg_id);
+    if (!sub) throw new Err(sub === null ? "Проверка подписки пока не работает" : "Подпишись на канал t.me/GrofGram и попробуй снова");
     await limit(env, "sp:" + phone, 1, 30000);
     const code = String(rnd(1000000)).padStart(6, "0");
     await run(env, "INSERT OR REPLACE INTO codes(phone,code,exp,tries,sent) VALUES(?,?,?,0,?)", phone, code, now() + 300000, now());
-    const r = await tg(env, "sendMessage", { chat_id: n.tg_id, parse_mode: "HTML", text: "Код для входа в GrofGram: <code>" + code + "</code>\nДействует 5 минут. Никому его не говори." });
+    const r = await tg(env, "sendMessage", { chat_id: n.tg_id, parse_mode: "HTML", text: "Ваш код: <code>" + code + "</code>" });
     if (!r.ok) throw new Err("Бот не смог отправить код. Нажми /start у бота");
     return { ok: true };
   }
@@ -325,6 +393,11 @@ async function api(env, path, b, req) {
       const d = {};
       for (const r of rows) d[r.id] = { star: r.premium_until > now(), name: r.premium_until > now() ? r.name_color : "", frame: r.frame, tag: r.tag, emblem: r.emblem, color: r.color };
       return { deco: d };
+    }
+    case "topup": {
+      const r = await tg(env, "getMe", {});
+      if (!r.ok) throw new Err("Бот сейчас недоступен");
+      return { url: "https://t.me/" + r.result.username + "?start=buy" };
     }
     case "shop":
       return { rubies: me.rubies, nfts: await all(env, "SELECT id,title,price,supply,sold,kind FROM nfts WHERE hidden=0 ORDER BY id DESC LIMIT 200") };
@@ -669,7 +742,7 @@ else{var p=field('Цена, минимум '+x.min_price+' 💎');p.type='number
 function pickUser(done){var m=modal(),i=field('Имя или @юзернейм'),list=el('div'),n=0;add(m.box,el('h2',null,'Кому подарить?'),i,list);i.oninput=function(){var k=++n;api('search',{q:i.value}).then(function(d){if(k!=n)return;list.textContent='';d.users.filter(function(u){return u.id!=me.id&&u.id>1}).forEach(function(u){u.uid=u.id;add(list,row(u,u.name,u.username?'@'+u.username:'',function(){m.close();return done(u)}))})}).catch(fail)};i.focus()}
 var shopTab='gift';
 function shop(){clear();var v=view,box=el('div'),bal=btn('💎 '+me.rubies,function(){},'ruby');
-var top=add(el('div','top'),ib('back',function(){go('settings')}),el('h2',null,'Магазин'),btn('Пополнить',function(){alert('Рубины выдаёт админ GrofGram')}),bal);
+var top=add(el('div','top'),ib('back',function(){go('settings')}),el('h2',null,'Магазин'),btn('Пополнить',function(){return api('topup').then(function(d){location.href=d.url})}),bal);
 var tabs=el('div','tabs');[['gift','Подарки'],['frame','Рамки']].forEach(function(t){add(tabs,btn(t[1],function(){shopTab=t[0];shop()},shopTab==t[0]?'on':''))});add(app,top,tabs,box);nav();
 api('shop').then(function(d){if(v!=view)return;me.rubies=d.rubies;bal.textContent='💎 '+d.rubies;var list=d.nfts.filter(function(n){return n.kind==shopTab});if(!list.length)add(box,el('p','mute mid','Пока пусто'));var g=el('div','g3');add(box,g);
 list.forEach(function(n){var left=n.supply-n.sold;var t=tile3({id:n.id},left?'💎 '+n.price:'Разошёлся',function(){if(left)shopItem(n)});if(!left)t.className+=' off';add(g,t)})}).catch(fail)}
@@ -755,7 +828,7 @@ export default {
         ready = true; }
       if (url.pathname === "/tg") {
         if (req.headers.get("x-telegram-bot-api-secret-token") !== await sha("hook" + botToken(env))) return new Response("no", { status: 403 });
-        await bot(env, await req.json(), url.origin);
+        await bot(env, await req.json());
         return new Response("ok");
       }
       if (url.pathname.startsWith("/api/")) {
