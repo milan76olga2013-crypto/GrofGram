@@ -1,0 +1,13 @@
+{
+  "name": "grofgram",
+  "main": "worker.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "grofgram",
+      "database_id": "e33b036f-f383-4215-934d-aaea80c20dac"
+    }
+  ]
+}
