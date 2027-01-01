@@ -41,7 +41,7 @@ const PREMIUM_PRICE = 500, CLAN_PRICE = 2000, MONTH = 30 * 864e5;
 const isPremium = u => u.premium_until > now();
 
 async function hook(env, origin) {
-  const r = await tg(env, "setWebhook", { url: origin + "/tg", secret_token: await sha("hook" + env.BOT_TOKEN), allowed_updates: ["message"] });
+  const r = await tg(env, "setWebhook", { url: origin + "/tg", secret_token: await sha("hook" + botToken(env)), allowed_updates: ["message"] });
   if (r.ok) hooked = true;
   return r;
 }
@@ -63,8 +63,27 @@ async function limit(env, key, max, ms) {
   if (r.n > max) throw new Err("Слишком часто, подожди немного", 429);
 }
 
+// убираем случайные пробелы и переносы, вставленные вместе с токеном
+const botToken = env => String(env.BOT_TOKEN || "").trim();
+
+async function status(env, origin) {
+  const out = [];
+  if (!env.DB) out.push("❌ База DB не подключена"); else out.push("✅ База подключена");
+  if (!botToken(env)) return [...out, "❌ Секрет BOT_TOKEN не задан. Проверь название в Settings → Variables and Secrets"];
+  const me = await tg(env, "getMe", {});
+  if (!me.ok) return [...out, "❌ Токен бота неверный (" + me.description + "). Скопируй его заново у @BotFather"];
+  out.push("✅ Токен верный, бот: @" + me.result.username);
+  const set = await hook(env, origin);
+  if (!set.ok) return [...out, "❌ Не удалось подключить бота: " + set.description];
+  const info = await tg(env, "getWebhookInfo", {});
+  out.push("✅ Бот подключён к серверу");
+  if (info.result && info.result.last_error_message) out.push("⚠️ Последняя ошибка доставки: " + info.result.last_error_message);
+  out.push("Теперь напиши @" + me.result.username + " команду /start");
+  return out;
+}
+
 async function tg(env, method, body) {
-  const r = await fetch("https://api.telegram.org/bot" + env.BOT_TOKEN + "/" + method, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const r = await fetch("https://api.telegram.org/bot" + botToken(env) + "/" + method, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   return r.json();
 }
 
@@ -695,6 +714,10 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     try {
+      if (req.method === "GET" && url.pathname === "/status") {
+        const lines = await status(env, url.origin).catch(e => ["❌ Ошибка: " + String(e.message).split(botToken(env) || " ").join("***")]);
+        return new Response(lines.join("\n\n"), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+      }
       if (req.method === "GET" && url.pathname === "/") {
         // бот подключается сам при первом открытии приложения
         if (!hooked && env.BOT_TOKEN) await hook(env, url.origin).catch(() => {});
@@ -714,7 +737,7 @@ export default {
         for (const s of UPGRADE) await run(env, s).catch(e => { if (!String(e.message).includes("duplicate column")) throw e; });
         ready = true; }
       if (url.pathname === "/tg") {
-        if (req.headers.get("x-telegram-bot-api-secret-token") !== await sha("hook" + env.BOT_TOKEN)) return new Response("no", { status: 403 });
+        if (req.headers.get("x-telegram-bot-api-secret-token") !== await sha("hook" + botToken(env))) return new Response("no", { status: 403 });
         await bot(env, await req.json(), url.origin);
         return new Response("ok");
       }
