@@ -629,18 +629,22 @@ button{background:#151517;color:#fff;border:1px solid #2c2c2e;border-radius:30px
 .hero{background:linear-gradient(135deg,#402fb5,#8e2fc9 45%,#d9487a);border-radius:30px;padding:24px 18px;text-align:center}.hero b.s{font-size:54px;display:block}
 .shield{display:inline-flex;width:74px;height:84px;align-items:center;justify-content:center;font-size:34px;margin:6px;border-radius:14px 14px 40px 40px;background:#222;border:4px solid}
 .pick{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.pick button.on{border-color:#fff}
-@keyframes up{from{opacity:0;transform:translateY(16px)}}@keyframes pop{from{opacity:0;transform:scale(.85)}}@keyframes fade{from{opacity:0}}@keyframes float{50%{transform:translateY(-8px)}}@keyframes shine{50%{opacity:.4}}
+@keyframes up{from{opacity:0;transform:translateY(10px)}}@keyframes pop{from{opacity:0;transform:scale(.94)}}@keyframes fade{from{opacity:0}}@keyframes shine{50%{opacity:.4}}
 .enter>*:not(nav):not(.send):not(.shade):not(.menu){animation:up .35s ease backwards}
 .enter .row,.enter .item,.enter .gift{animation:up .35s ease backwards}
 .enter .row:nth-child(2),.enter .item:nth-child(2),.enter .gift:nth-child(2){animation-delay:.05s}.enter .row:nth-child(3),.enter .item:nth-child(3),.enter .gift:nth-child(3){animation-delay:.1s}.enter .row:nth-child(n+4),.enter .item:nth-child(n+4),.enter .gift:nth-child(n+4){animation-delay:.15s}
 button,.row,.item,.gift{transition:transform .15s,background-color .2s}button:active,.row:active,.item:active,.gift:active{transform:scale(.95)}
-nav button.on svg{animation:pop .35s cubic-bezier(.3,1.8,.5,1)}
-.shade{animation:fade .2s}.modal{animation:pop .3s cubic-bezier(.3,1.5,.5,1)}.menu{animation:pop .2s;transform-origin:top right}
-.msg{animation:up .25s ease}.modal img.pic{animation:float 3s ease-in-out infinite}.sk{animation:shine 1.2s ease-in-out infinite}.big{animation:pop .4s ease}
+.shade{animation:fade .2s}.modal{animation:pop .22s ease-out}.menu{animation:pop .2s;transform-origin:top right}
+.msg{animation:up .2s ease-out}.sk{animation:shine 1.2s ease-in-out infinite}.big{animation:pop .4s ease}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-nav{position:fixed;left:12px;right:12px;bottom:12px;max-width:576px;margin:auto;display:flex;padding:3px;border-radius:44px;background:rgba(34,34,36,.72);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.4);z-index:4}
-nav button{flex:1;flex-direction:column;gap:3px;background:none;border-color:transparent;font-size:12px;padding:9px 0}nav svg{width:25px;height:25px}
-nav button.on{background:linear-gradient(rgba(255,255,255,.28),rgba(255,255,255,.08));border-color:rgba(255,255,255,.5)}
+nav{position:fixed;left:14px;right:14px;bottom:14px;max-width:572px;margin:auto;display:flex;padding:4px;border-radius:44px;z-index:4;isolation:isolate;
+background:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.04));-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);
+border:1px solid rgba(255,255,255,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 0 rgba(255,255,255,.08),0 10px 30px rgba(0,0,0,.55)}
+nav button{flex:1;flex-direction:column;gap:3px;background:none;border:0;font-size:12px;padding:9px 0;color:#a9a9ae;transition:color .25s}nav svg{width:25px;height:25px}
+nav button.on{color:#fff}nav button:active{transform:none}nav button:active svg{transform:scale(.88)}nav svg{transition:transform .15s}
+.lens{position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 8px)/4);border-radius:40px;z-index:-1;
+background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,.08));box-shadow:inset 0 1px 0 rgba(255,255,255,.45),inset 0 -1px 1px rgba(255,255,255,.12),0 2px 10px rgba(0,0,0,.35);
+transition:transform .42s cubic-bezier(.3,1.25,.4,1)}
 `;
 
 const APP = String.raw`
@@ -667,9 +671,14 @@ function time(t){return new Date(t).toLocaleTimeString('ru',{hour:'2-digit',minu
 function clear(){view++;clearTimeout(timer);app.textContent='';window.scrollTo(0,0);app.className='';void app.offsetWidth;app.className='enter';var v=view;setTimeout(function(){if(v==view)app.className=''},900)}
 function loop(fn){var v=view;(function tick(){if(v!=view)return;var p=document.hidden?Promise.resolve():fn(v);p.catch(function(){}).then(function(){if(v==view)timer=setTimeout(tick,4000)})})()}
 function row(o,title,sub,fn,right){var r=el('div','row');var g=add(el('div','grow'),name(title,o.verified,o.uid),el('div','mute cut',sub));add(r,framed(ava(o),o.uid),g,right);r.onclick=function(){Promise.resolve(fn()).catch(fail)};return r}
-function nav(){var n=el('nav');[['feed','feed','Лента'],['chats','chat','Чаты'],['profile','user','Профиль'],['settings','gear','Настройки']].forEach(function(x){var b=btn('',function(){go(x[0])},tab==x[0]?'on':'');add(b,icon(x[1]),el('span',null,x[2]));add(n,b)});add(app,n)}
-function go(t){tab=t;chat=null;clear();var v=view;Promise.all([api('me').then(function(d){me=d}),api('deco').then(function(d){deco=d.deco})]).catch(function(){}).then(function(){if(v==view){view++;({feed:feed,chats:chats,profile:profile,settings:settings})[t]();if(me.frozen)app.insertBefore(el('div','box mid','❄️ Аккаунт заморожен: писать и покупать нельзя'),app.firstChild)}})}
-function login(){clear();var ph=field('+999 номер из бота'),code=field('Код из бота'),nm=field('Как тебя зовут');code.inputMode='numeric';code.hidden=nm.hidden=true;
+var bar=null,lens=null;
+function nav(){var tabs=[['feed','feed','Лента'],['chats','chat','Чаты'],['profile','user','Профиль'],['settings','gear','Настройки']];
+if(!bar){bar=el('nav');lens=el('i','lens');add(bar,lens);tabs.forEach(function(x){var b=btn('',function(){go(x[0])});b.setAttribute('data-tab',x[0]);add(b,icon(x[1]),el('span',null,x[2]));add(bar,b)});document.body.appendChild(bar)}
+bar.hidden=false;tabs.forEach(function(x,i){var b=bar.querySelector('[data-tab='+x[0]+']');b.className=tab==x[0]?'on':'';if(tab==x[0])lens.style.transform='translateX('+i*100+'%)'})}
+function hideNav(){if(bar)bar.hidden=true}
+function go(t){tab=t;chat=null;clear();({feed:feed,chats:chats,profile:profile,settings:settings})[t]();if(me.frozen)app.insertBefore(el('div','box mid','❄️ Аккаунт заморожен: писать и покупать нельзя'),app.firstChild);
+Promise.all([api('me'),api('deco')]).then(function(d){me=d[0];deco=d[1].deco}).catch(function(){})}
+function login(){clear();hideNav();var ph=field('+999 номер из бота'),code=field('Код из бота'),nm=field('Как тебя зовут');code.inputMode='numeric';code.hidden=nm.hidden=true;
 var sent=false;var b=btn('Получить код',function(){if(!sent)return api('send_code',{phone:ph.value}).then(function(){sent=true;code.hidden=false;b.textContent='Войти'});
 return api('login',{phone:ph.value,code:code.value,name:nm.value}).then(function(d){if(d.need_name){nm.hidden=false;return}T=d.token;localStorage.setItem('gg',T);start()})},'main');
 add(app,el('h1','mid','GrofGram'),el('p','mute mid','Сначала возьми номер у нашего Telegram-бота'),ph,code,nm,b)}
@@ -690,7 +699,7 @@ else add(r,el('div',null,time(c.time)),c.unread?el('span','badge',c.unread):el('
 if(editing)r.onclick=function(e){e.stopPropagation()};
 c.uid=c.peer;add(list,row(c,c.title,c.last||'',function(){open(c)},r))})},function(e){status.hidden=false;status.textContent='соединение';throw e})})}
 function saved(){return api('open_dm',{id:me.id}).then(function(r){open({id:r.id,type:'saved',title:'Избранное'})})}
-function open(c){clear();chat=c;last=0;var box=el('div');var status=[];
+function open(c){clear();hideNav();chat=c;last=0;var box=el('div');var status=[];
 var top=add(el('div','top'),ib('back',function(){go('chats')}),(function(){var h=add(el('div','grow mid'),name(c.title,c.verified,c.peer),el('div','small mute',c.username?'@'+c.username:''));if(c.peer&&c.peer>1)h.onclick=function(){userView(c.peer)};return h})(),ib('pin',function(){return api('pin',{id:c.id}).then(function(){alert('Готово')})}));
 var bar=el('div','send'),inp=field('Сообщение');var busy=false;
 var sb=ib('send',function(){var t=inp.value.trim();if(!t||busy)return;busy=true;return api('send',{id:c.id,text:t}).then(function(){busy=false;inp.value='';return load(view)},function(e){busy=false;throw e})});
