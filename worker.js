@@ -41,7 +41,14 @@ const PREMIUM_PRICE = 500, CLAN_PRICE = 2000, MONTH = 30 * 864e5;
 const isPremium = u => u.premium_until > now();
 
 async function hook(env, origin) {
-  const r = await tg(env, "setWebhook", { url: origin + "/tg", secret_token: await sha("hook" + botToken(env)), allowed_updates: ["message"] });
+  const body = { url: origin + "/tg", secret_token: await sha("hook" + botToken(env)), allowed_updates: ["message"] };
+  let r = await tg(env, "setWebhook", body);
+  // Telegram иногда не может найти адрес workers.dev по имени: тогда передаём IP сами
+  if (!r.ok && /resolve host/i.test(r.description || "")) {
+    const dns = await fetch("https://cloudflare-dns.com/dns-query?type=A&name=" + new URL(origin).hostname, { headers: { accept: "application/dns-json" } }).then(x => x.json()).catch(() => null);
+    const ip = dns && (dns.Answer || []).find(x => x.type === 1);
+    if (ip) r = await tg(env, "setWebhook", { ...body, ip_address: ip.data });
+  }
   if (r.ok) hooked = true;
   return r;
 }
