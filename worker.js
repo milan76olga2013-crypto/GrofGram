@@ -629,6 +629,15 @@ button{background:#151517;color:#fff;border:1px solid #2c2c2e;border-radius:30px
 .hero{background:linear-gradient(135deg,#402fb5,#8e2fc9 45%,#d9487a);border-radius:30px;padding:24px 18px;text-align:center}.hero b.s{font-size:54px;display:block}
 .shield{display:inline-flex;width:74px;height:84px;align-items:center;justify-content:center;font-size:34px;margin:6px;border-radius:14px 14px 40px 40px;background:#222;border:4px solid}
 .pick{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.pick button.on{border-color:#fff}
+@keyframes up{from{opacity:0;transform:translateY(16px)}}@keyframes pop{from{opacity:0;transform:scale(.85)}}@keyframes fade{from{opacity:0}}@keyframes float{50%{transform:translateY(-8px)}}@keyframes shine{50%{opacity:.4}}
+.enter>*:not(nav):not(.send):not(.shade):not(.menu){animation:up .35s ease backwards}
+.enter .row,.enter .item,.enter .gift{animation:up .35s ease backwards}
+.enter .row:nth-child(2),.enter .item:nth-child(2),.enter .gift:nth-child(2){animation-delay:.05s}.enter .row:nth-child(3),.enter .item:nth-child(3),.enter .gift:nth-child(3){animation-delay:.1s}.enter .row:nth-child(n+4),.enter .item:nth-child(n+4),.enter .gift:nth-child(n+4){animation-delay:.15s}
+button,.row,.item,.gift{transition:transform .15s,background-color .2s}button:active,.row:active,.item:active,.gift:active{transform:scale(.95)}
+nav button.on svg{animation:pop .35s cubic-bezier(.3,1.8,.5,1)}
+.shade{animation:fade .2s}.modal{animation:pop .3s cubic-bezier(.3,1.5,.5,1)}.menu{animation:pop .2s;transform-origin:top right}
+.msg{animation:up .25s ease}.modal img.pic{animation:float 3s ease-in-out infinite}.sk{animation:shine 1.2s ease-in-out infinite}.big{animation:pop .4s ease}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 nav{position:fixed;left:12px;right:12px;bottom:12px;max-width:576px;margin:auto;display:flex;padding:3px;border-radius:44px;background:rgba(34,34,36,.72);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.4);z-index:4}
 nav button{flex:1;flex-direction:column;gap:3px;background:none;border-color:transparent;font-size:12px;padding:9px 0}nav svg{width:25px;height:25px}
 nav button.on{background:linear-gradient(rgba(255,255,255,.28),rgba(255,255,255,.08));border-color:rgba(255,255,255,.5)}
@@ -655,7 +664,7 @@ var deco={};
 function name(text,v,uid){var s=el('div','cut'),d=deco[uid]||{},b=el('b',d.name?'n-'+d.name:'',text);add(s,b,v?el('span','v','✓'):null,d.star?el('span','star','★'):null);if(d.tag){var t=el('span','tag',d.emblem+' '+d.tag);t.style.background=d.color;add(s,t)}return s}
 function framed(e,uid,big){var d=deco[uid];if(!d||!d.frame)return e;var w=add(el('div','wrap'+(big?' bigw':'')),e),f=el('img','fr');f.src='/nft/'+d.frame;return add(w,f)}
 function time(t){return new Date(t).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})}
-function clear(){view++;clearTimeout(timer);app.textContent='';window.scrollTo(0,0)}
+function clear(){view++;clearTimeout(timer);app.textContent='';window.scrollTo(0,0);app.className='';void app.offsetWidth;app.className='enter';var v=view;setTimeout(function(){if(v==view)app.className=''},900)}
 function loop(fn){var v=view;(function tick(){if(v!=view)return;var p=document.hidden?Promise.resolve():fn(v);p.catch(function(){}).then(function(){if(v==view)timer=setTimeout(tick,4000)})})()}
 function row(o,title,sub,fn,right){var r=el('div','row');var g=add(el('div','grow'),name(title,o.verified,o.uid),el('div','mute cut',sub));add(r,framed(ava(o),o.uid),g,right);r.onclick=function(){Promise.resolve(fn()).catch(fail)};return r}
 function nav(){var n=el('nav');[['feed','feed','Лента'],['chats','chat','Чаты'],['profile','user','Профиль'],['settings','gear','Настройки']].forEach(function(x){var b=btn('',function(){go(x[0])},tab==x[0]?'on':'');add(b,icon(x[1]),el('span',null,x[2]));add(n,b)});add(app,n)}
