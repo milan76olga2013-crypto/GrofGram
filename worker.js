@@ -1,6 +1,8 @@
 // GrofGram: мессенджер + Telegram-бот + админка в одном Cloudflare Worker
 // Нужно в настройках воркера: D1 binding DB, секреты BOT_TOKEN и ADMIN_PASSWORD
 
+const LOGO = "data:image/jpeg;base64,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";
+
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT,phone TEXT UNIQUE,tg_id INTEGER UNIQUE,name TEXT NOT NULL,username TEXT UNIQUE COLLATE NOCASE,bio TEXT DEFAULT '',place TEXT DEFAULT '',avatar TEXT DEFAULT '',verified INTEGER DEFAULT 0,banned INTEGER DEFAULT 0,seen INTEGER DEFAULT 0,created INTEGER)",
   "CREATE TABLE IF NOT EXISTS numbers(tg_id INTEGER PRIMARY KEY,phone TEXT UNIQUE)",
@@ -276,6 +278,12 @@ async function api(env, path, b, req) {
     const t = token();
     await run(env, "INSERT INTO sessions(token,user_id,exp) VALUES(?,?,?)", await sha(t), u.id, now() + 30 * 864e5);
     return { token: t };
+  }
+
+  if (path === "bot") {
+    const r = await tg(env, "getMe", {});
+    if (!r.ok) throw new Err("Бот сейчас недоступен");
+    return { url: "https://t.me/" + r.result.username + "?start=1" };
   }
 
   if (path.startsWith("admin/")) return admin(env, path.slice(6), b, req, ip);
@@ -571,7 +579,7 @@ async function admin(env, path, b, req, ip) {
 const CSS = `
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
-body{background:#000;color:#fff;font:16px Rubik,system-ui,sans-serif;padding:14px 12px 110px;max-width:600px;margin:auto}
+body{background:#000;color:#fff;font:16px Rubik,Roboto,sans-serif;padding:14px 12px 110px;max-width:600px;margin:auto}
 svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 h1{font-size:32px;margin:14px 6px}h2{font-size:21px;margin:22px 4px 10px}.mid{text-align:center}.mute{color:#8e8e93}.small{font-size:13px}
 input,textarea{width:100%;background:#111;color:#fff;border:1px solid #2a2a2c;border-radius:16px;padding:14px;font:inherit;margin:5px 0;outline:0}
@@ -629,22 +637,38 @@ button{background:#151517;color:#fff;border:1px solid #2c2c2e;border-radius:30px
 .hero{background:linear-gradient(135deg,#402fb5,#8e2fc9 45%,#d9487a);border-radius:30px;padding:24px 18px;text-align:center}.hero b.s{font-size:54px;display:block}
 .shield{display:inline-flex;width:74px;height:84px;align-items:center;justify-content:center;font-size:34px;margin:6px;border-radius:14px 14px 40px 40px;background:#222;border:4px solid}
 .pick{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.pick button.on{border-color:#fff}
-@keyframes up{from{opacity:0;transform:translateY(10px)}}@keyframes pop{from{opacity:0;transform:scale(.94)}}@keyframes fade{from{opacity:0}}@keyframes shine{50%{opacity:.4}}
-.enter>*:not(nav):not(.send):not(.shade):not(.menu){animation:up .35s ease backwards}
-.enter .row,.enter .item,.enter .gift{animation:up .35s ease backwards}
-.enter .row:nth-child(2),.enter .item:nth-child(2),.enter .gift:nth-child(2){animation-delay:.05s}.enter .row:nth-child(3),.enter .item:nth-child(3),.enter .gift:nth-child(3){animation-delay:.1s}.enter .row:nth-child(n+4),.enter .item:nth-child(n+4),.enter .gift:nth-child(n+4){animation-delay:.15s}
-button,.row,.item,.gift{transition:transform .15s,background-color .2s}button:active,.row:active,.item:active,.gift:active{transform:scale(.95)}
-.shade{animation:fade .2s}.modal{animation:pop .22s ease-out}.menu{animation:pop .2s;transform-origin:top right}
-.msg{animation:up .2s ease-out}.sk{animation:shine 1.2s ease-in-out infinite}.big{animation:pop .4s ease}
+html{background:#000;color-scheme:dark}
+body{-webkit-font-smoothing:antialiased;overflow-x:hidden}
+@keyframes push{from{transform:translateX(36px)}}@keyframes pop{from{transform:scale(.92)}}@keyframes fade{from{opacity:0}}@keyframes shine{50%{opacity:.4}}@keyframes shake{25%{transform:translateX(-9px)}75%{transform:translateX(9px)}}
+.push>*:not(.send):not(.shade):not(.menu){animation:push .32s cubic-bezier(.2,.8,.2,1)}
+button,.row,.item,.gift{transition:transform .18s cubic-bezier(.3,1.4,.5,1),background-color .15s}button:active,.gift:active{transform:scale(.95)}.row:active{background:#111}.item:active{background:#2c2c2e}
+.shade{animation:fade .18s}.modal{animation:pop .25s cubic-bezier(.3,1.3,.5,1)}.menu{animation:pop .18s;transform-origin:top right}.sk{animation:shine 1.2s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.item{position:relative;border:0}.item:not(:last-child)::after{content:'';position:absolute;left:66px;right:0;bottom:0;height:1px;background:#2c2c2e}
+.item.go::before{content:'';order:9;width:8px;height:8px;border-top:2px solid #5a5a5f;border-right:2px solid #5a5a5f;transform:rotate(45deg);flex:none;margin-right:3px}
+.toast{position:fixed;top:14px;left:16px;right:16px;max-width:420px;margin:auto;z-index:30;background:rgba(44,44,46,.92);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.14);border-radius:22px;padding:14px 18px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.5);animation:drop .35s cubic-bezier(.3,1.3,.5,1)}
+@keyframes drop{from{transform:translateY(-140%)}}
+.auth{display:flex;flex-direction:column;align-items:center;text-align:center;min-height:calc(100dvh - 28px);margin-bottom:-110px;padding:0 6px 6px;position:relative}
+.auth .sp{flex:1;min-height:10px}.auth h1{margin:26px 0 8px;font-size:30px;font-weight:600}.auth h2{margin:0 0 8px;font-size:25px}.auth p{color:#8e8e93;line-height:1.45;max-width:320px}
+.logo{width:180px;height:180px;border-radius:50%;object-fit:cover;box-shadow:0 14px 60px rgba(110,60,220,.45)}.logo.s{width:84px;height:84px}
+.slides{display:flex;width:100%;padding:40px 0 4px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}.slides::-webkit-scrollbar{display:none}.slides>div{flex:0 0 100%;scroll-snap-align:center;display:flex;flex-direction:column;align-items:center}
+.dots{display:flex;gap:9px;margin:26px 0}.dots i{width:8px;height:8px;border-radius:8px;background:#4a4a4f;transition:width .25s,background .25s}.dots i.on{width:22px;background:#8b5cf6}
+.cta{width:100%;max-width:380px;padding:17px;border:0;border-radius:40px;font-weight:600;background:linear-gradient(90deg,#6d3ae0,#9b6bff)}
+.field{position:relative;width:100%;display:flex;align-items:center;gap:12px;border:1.5px solid #3a3a3c;border-radius:16px;padding:0 16px;height:60px;margin-top:22px;text-align:left;font-size:18px}
+.field.focus{border-color:#8b5cf6}.field label{position:absolute;top:-10px;left:14px;background:#000;padding:0 6px;font-size:13px;color:#8b5cf6}
+.field input{background:none;border:0;padding:0;margin:0;font-size:20px;letter-spacing:.5px;caret-color:#8b5cf6}
+.cells{position:relative;display:flex;gap:9px;margin-top:28px}.cells b{width:46px;height:56px;border-radius:14px;border:1.5px solid #3a3a3c;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:600}.cells b.cur{border-color:#8b5cf6}.cells b.full{animation:pop .2s cubic-bezier(.3,1.8,.5,1)}.cells input{position:absolute;inset:0;opacity:0;margin:0}.cells.bad{animation:shake .25s 2}.cells.bad b{border-color:#ff453a}
+.next{align-self:flex-end;width:60px;height:60px;padding:0;border:0;border-radius:20px;background:#7c4dff;margin:10px 0}.next svg{width:28px;height:28px}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%}.keys button{height:52px;border:0;border-radius:14px;background:#1c1c1e;font-size:25px;justify-content:center;gap:10px;touch-action:manipulation;-webkit-user-select:none;user-select:none}.keys small{font-size:11px;color:#77777c;letter-spacing:1px;width:38px;text-align:left}.keys button:active{background:#3a3a3c;transform:scale(.96)}
+.link{background:none;border:0;color:#a78bfa;padding:10px}
 nav{position:fixed;left:14px;right:14px;bottom:14px;max-width:572px;margin:auto;display:flex;padding:4px;border-radius:44px;z-index:4;isolation:isolate;
 background:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.04));-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);
-border:1px solid rgba(255,255,255,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 0 rgba(255,255,255,.08),0 10px 30px rgba(0,0,0,.55)}
+touch-action:none;-webkit-user-select:none;user-select:none;border:1.5px solid rgba(255,255,255,.3);box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 0 rgba(255,255,255,.08),0 10px 30px rgba(0,0,0,.55)}
 nav button{flex:1;flex-direction:column;gap:3px;background:none;border:0;font-size:12px;padding:9px 0;color:#a9a9ae;transition:color .25s}nav svg{width:25px;height:25px}
-nav button.on{color:#fff}nav button:active{transform:none}nav button:active svg{transform:scale(.88)}nav svg{transition:transform .15s}
+nav button{pointer-events:none;color:#e9e9ee}nav button.on{color:#fff;font-weight:600}nav button:active{transform:none}nav svg{fill:currentColor;stroke:none;fill-rule:evenodd;transition:transform .3s cubic-bezier(.3,1.8,.5,1)}nav button.on svg{transform:scale(1.1)}
 .lens{position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 8px)/4);border-radius:40px;z-index:-1;
 background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,.08));box-shadow:inset 0 1px 0 rgba(255,255,255,.45),inset 0 -1px 1px rgba(255,255,255,.12),0 2px 10px rgba(0,0,0,.35);
-transition:transform .42s cubic-bezier(.3,1.25,.4,1)}
+border:1px solid rgba(255,255,255,.35);transition:transform .45s cubic-bezier(.3,1.35,.4,1),scale .3s cubic-bezier(.3,1.5,.4,1)}.lens.drag{scale:1.12 1.14;transition:scale .25s;background:linear-gradient(180deg,rgba(255,255,255,.3),rgba(255,255,255,.1))}
 `;
 
 const APP = String.raw`
@@ -655,51 +679,91 @@ function add(p){for(var i=1;i<arguments.length;i++)if(arguments[i])p.appendChild
 function btn(text,fn,cls){var b=el('button',cls,text);b.onclick=function(){Promise.resolve(fn()).catch(fail)};return b}
 function field(ph,val,area){var i=el(area?'textarea':'input');i.placeholder=ph;i.value=val||'';return i}
 function fail(e){alert(e.message)}
-function api(p,body){return fetch('/api/'+p,{method:'POST',headers:{authorization:'Bearer '+T},body:JSON.stringify(body||{})}).then(function(r){return r.json().then(function(d){if(!r.ok){if(r.status==401&&T){T='';localStorage.removeItem('gg');login()}throw new Error(d.error)}return d})})}
+function api(p,body){return fetch('/api/'+p,{method:'POST',headers:{authorization:'Bearer '+T},body:JSON.stringify(body||{})}).then(function(r){return r.json().then(function(d){if(!r.ok){if(r.status==401&&T){T='';localStorage.removeItem('gg');cache={};login()}throw new Error(d.error)}return d})})}
 function ava(o,big){var c='ava'+(big?' big':'');if(o.avatar){var i=el('img',c);i.src=o.avatar;return i}return el('div',c,(o.name||o.title||'?').charAt(0).toUpperCase())}
-var IC={feed:'M5 4h14v16H5zM8 9h8M8 12h8M8 15h5',chat:'M4 5h12v9H9l-5 4zM19 9h1v11l-4-3h-6',user:'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c1-8 15-8 16 0',gear:'M12 9a3 3 0 100 6 3 3 0 000-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',search:'M10 4a6 6 0 100 12 6 6 0 000-12zM15 15l5 5',pen:'M4 20l1-5L16 4l4 4L9 19zM13 7l4 4',back:'M15 5l-7 7 7 7',send:'M4 12l16-8-6 16-3-6z',heart:'M12 20C-4 10 6-1 12 7c6-8 16 3 0 13z',group:'M9 4a4 4 0 100 8 4 4 0 000-8zM2 20c0-7 14-7 14 0M17 5a3 3 0 010 6M19 14c2 1 3 3 3 6',horn:'M4 9v6h4l9 5V4L8 9zM20 9v6',mark:'M6 3h12v18l-6-5-6 5z',at:'M12 8a4 4 0 100 8 4 4 0 000-8zM16 8v6c0 4 6 2 5-3-1-11-19-11-18 1 1 9 10 11 14 8',info:'M12 11v7M12 6v1',hash:'M9 4L7 20M17 4l-2 16M4 9h16M3 15h16',clock:'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l4 2',bell:'M6 17V10a6 6 0 0112 0v7zM4 17h16M10 21h4',lock:'M6 10h12v10H6zM8 10V7a4 4 0 018 0v3',devices:'M3 5h12v10H3zM16 9h5v11h-5z',out:'M10 4H5v16h5M14 8l4 4-4 4M18 12H9',image:'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4',pin:'M9 3h6l-1 7 4 4H6l4-4zM12 14v7'};
+var IC={nfeed:'M5 3h14a2.5 2.5 0 012.5 2.5v13A2.5 2.5 0 0119 21H5a2.5 2.5 0 01-2.5-2.5v-13A2.5 2.5 0 015 3zM6.5 7.2h11v2h-11zM6.5 11h11v2h-11zM6.5 14.8h11v2h-11z',nchat:'M9 3C5 3 2 5.600 2 9c0 1.800.900 3.300 2.300 4.400L3.500 17l4-2.100c.500.100 1 .100 1.500.100 4 0 7-2.600 7-6s-3-6-7-6zM17.500 9.300c-.200 4.200-3.900 7.300-8.400 7.500 1.200 1.900 3.500 3.200 6.200 3.200.500 0 1 0 1.500-.100l4 2.100-.800-3.600c1.300-1 2-2.500 2-4.100 0-2.300-1.800-4.300-4.500-5z',nuser:'M12 2a10 10 0 100 20 10 10 0 000-20zM12 6a3.800 3.800 0 110 7.600A3.800 3.800 0 0112 6zM6 18.300c1.100-2.300 3.300-3.400 6-3.400s4.900 1.100 6 3.400a8.700 8.700 0 01-12 0z',ngear:'M20.0 10.0L22.9 10.3L22.9 13.7L20.0 14.0L19.0 16.2L20.9 18.5L18.5 20.9L16.2 19.0L14.0 20.0L13.7 22.9L10.3 22.9L10.0 20.0L7.8 19.0L5.5 20.9L3.1 18.5L5.0 16.2L4.0 14.0L1.1 13.7L1.1 10.3L4.0 10.0L5.0 7.8L3.1 5.5L5.5 3.1L7.8 5.0L10.0 4.0L10.3 1.1L13.7 1.1L14.0 4.0L16.2 5.0L18.5 3.1L20.9 5.5L19.0 7.8zM12 8.4a3.6 3.6 0 100 7.2 3.6 3.6 0 000-7.2z',arrow:'M5 12h14M13 6l6 6-6 6',del:'M9 6h11v12H9l-6-6zM12 9l6 6M18 9l-6 6',feed:'M5 4h14v16H5zM8 9h8M8 12h8M8 15h5',chat:'M4 5h12v9H9l-5 4zM19 9h1v11l-4-3h-6',user:'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c1-8 15-8 16 0',gear:'M12 9a3 3 0 100 6 3 3 0 000-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',search:'M10 4a6 6 0 100 12 6 6 0 000-12zM15 15l5 5',pen:'M4 20l1-5L16 4l4 4L9 19zM13 7l4 4',back:'M15 5l-7 7 7 7',send:'M4 12l16-8-6 16-3-6z',heart:'M12 20C-4 10 6-1 12 7c6-8 16 3 0 13z',group:'M9 4a4 4 0 100 8 4 4 0 000-8zM2 20c0-7 14-7 14 0M17 5a3 3 0 010 6M19 14c2 1 3 3 3 6',horn:'M4 9v6h4l9 5V4L8 9zM20 9v6',mark:'M6 3h12v18l-6-5-6 5z',at:'M12 8a4 4 0 100 8 4 4 0 000-8zM16 8v6c0 4 6 2 5-3-1-11-19-11-18 1 1 9 10 11 14 8',info:'M12 11v7M12 6v1',hash:'M9 4L7 20M17 4l-2 16M4 9h16M3 15h16',clock:'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l4 2',bell:'M6 17V10a6 6 0 0112 0v7zM4 17h16M10 21h4',lock:'M6 10h12v10H6zM8 10V7a4 4 0 018 0v3',devices:'M3 5h12v10H3zM16 9h5v11h-5z',out:'M10 4H5v16h5M14 8l4 4-4 4M18 12H9',image:'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4',pin:'M9 3h6l-1 7 4 4H6l4-4zM12 14v7'};
 function icon(n){var ns='http://www.w3.org/2000/svg',s=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');s.setAttribute('viewBox','0 0 24 24');p.setAttribute('d',IC[n]);s.appendChild(p);return s}
 function ib(n,fn,cls){var b=add(btn('',fn,cls||'round'),icon(n));if(n=='back')b.setAttribute('data-back','1');return b}
 function tile(n,color){var t=add(el('div','ic'),icon(n));t.style.background=color;return t}
-function item(n,color,title,sub,fn,right){var r=add(el('div','item'),tile(n,color),add(el('div','grow'),el('div',null,title),sub?el('div','small mute',sub):null),right?el('div','mute',right):null);if(fn)r.onclick=function(){Promise.resolve(fn()).catch(fail)};return r}
+function item(n,color,title,sub,fn,right){var r=add(el('div','item'),tile(n,color),add(el('div','grow'),el('div',null,title),sub?el('div','small mute',sub):null),right?el('div','mute',right):null);if(fn){r.className='item go';r.onclick=function(){Promise.resolve(fn()).catch(fail)}}return r}
 function group(){var g=el('div','group');for(var i=0;i<arguments.length;i++)g.appendChild(arguments[i]);return g}
 function soon(){alert('Скоро будет')}
 var deco={};
 function name(text,v,uid){var s=el('div','cut'),d=deco[uid]||{},b=el('b',d.name?'n-'+d.name:'',text);add(s,b,v?el('span','v','✓'):null,d.star?el('span','star','★'):null);if(d.tag){var t=el('span','tag',d.emblem+' '+d.tag);t.style.background=d.color;add(s,t)}return s}
 function framed(e,uid,big){var d=deco[uid];if(!d||!d.frame)return e;var w=add(el('div','wrap'+(big?' bigw':'')),e),f=el('img','fr');f.src='/nft/'+d.frame;return add(w,f)}
 function time(t){return new Date(t).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})}
-function clear(){view++;clearTimeout(timer);app.textContent='';window.scrollTo(0,0);app.className='';void app.offsetWidth;app.className='enter';var v=view;setTimeout(function(){if(v==view)app.className=''},900)}
+function clear(){view++;clearTimeout(timer);app.textContent='';window.scrollTo(0,0);app.className=''}
 function loop(fn){var v=view;(function tick(){if(v!=view)return;var p=document.hidden?Promise.resolve():fn(v);p.catch(function(){}).then(function(){if(v==view)timer=setTimeout(tick,4000)})})()}
 function row(o,title,sub,fn,right){var r=el('div','row');var g=add(el('div','grow'),name(title,o.verified,o.uid),el('div','mute cut',sub));add(r,framed(ava(o),o.uid),g,right);r.onclick=function(){Promise.resolve(fn()).catch(fail)};return r}
 var bar=null,lens=null;
-function nav(){var tabs=[['feed','feed','Лента'],['chats','chat','Чаты'],['profile','user','Профиль'],['settings','gear','Настройки']];
-if(!bar){bar=el('nav');lens=el('i','lens');add(bar,lens);tabs.forEach(function(x){var b=btn('',function(){go(x[0])});b.setAttribute('data-tab',x[0]);add(b,icon(x[1]),el('span',null,x[2]));add(bar,b)});document.body.appendChild(bar)}
-bar.hidden=false;tabs.forEach(function(x,i){var b=bar.querySelector('[data-tab='+x[0]+']');b.className=tab==x[0]?'on':'';if(tab==x[0])lens.style.transform='translateX('+i*100+'%)'})}
+var TABS=[['feed','nfeed','Лента'],['chats','nchat','Чаты'],['profile','nuser','Профиль'],['settings','ngear','Настройки']];
+function tabIndex(){for(var i=0;i<4;i++)if(TABS[i][0]==tab)return i;return 1}
+function mark(i){TABS.forEach(function(x,k){bar.querySelector('[data-tab='+x[0]+']').className=k==i?'on':''})}
+function settle(){var i=tabIndex();lens.style.transform='translateX('+i*100+'%)';mark(i)}
+function nav(){if(!bar){bar=el('nav');lens=el('i','lens');add(bar,lens);TABS.forEach(function(x){var b=el('button');b.setAttribute('data-tab',x[0]);add(b,icon(x[1]),el('span',null,x[2]));add(bar,b)});document.body.appendChild(bar);drag()}
+bar.hidden=false;settle()}
+function drag(){var down=false,moved=false,x0=0;
+function at(e){var r=bar.getBoundingClientRect(),w=(r.width-8)/4;return {w:w,x:Math.max(0,Math.min(w*3,e.clientX-r.left-4-w/2)),i:Math.max(0,Math.min(3,Math.floor((e.clientX-r.left-4)/w)))}}
+bar.onpointerdown=function(e){down=true;moved=false;x0=e.clientX;bar.setPointerCapture(e.pointerId)};
+bar.onpointermove=function(e){if(!down)return;if(!moved&&Math.abs(e.clientX-x0)<8)return;moved=true;var a=at(e);lens.classList.add('drag');lens.style.transform='translateX('+a.x+'px)';mark(a.i)};
+bar.onpointerup=function(e){if(!down)return;down=false;lens.classList.remove('drag');go(TABS[at(e).i][0])};
+bar.onpointercancel=function(){down=false;lens.classList.remove('drag');settle()}}
 function hideNav(){if(bar)bar.hidden=true}
+function push(){app.className='push';var v=view;setTimeout(function(){if(v==view)app.className=''},400)}
+var cache={},toastEl=null;
+window.alert=function(text){if(toastEl)toastEl.remove();var t=toastEl=el('div','toast',String(text));document.body.appendChild(t);setTimeout(function(){t.remove()},2600)};
 function go(t){tab=t;chat=null;clear();({feed:feed,chats:chats,profile:profile,settings:settings})[t]();if(me.frozen)app.insertBefore(el('div','box mid','❄️ Аккаунт заморожен: писать и покупать нельзя'),app.firstChild);
 Promise.all([api('me'),api('deco')]).then(function(d){me=d[0];deco=d[1].deco}).catch(function(){})}
-function login(){clear();hideNav();var ph=field('+999 номер из бота'),code=field('Код из бота'),nm=field('Как тебя зовут');code.inputMode='numeric';code.hidden=nm.hidden=true;
-var sent=false;var b=btn('Получить код',function(){if(!sent)return api('send_code',{phone:ph.value}).then(function(){sent=true;code.hidden=false;b.textContent='Войти'});
-return api('login',{phone:ph.value,code:code.value,name:nm.value}).then(function(d){if(d.need_name){nm.hidden=false;return}T=d.token;localStorage.setItem('gg',T);start()})},'main');
-add(app,el('h1','mid','GrofGram'),el('p','mute mid','Сначала возьми номер у нашего Telegram-бота'),ph,code,nm,b)}
+function screen(){clear();hideNav();push();var a=el('div','auth');add(app,a);return a}
+function logoImg(cls){var i=el('img','logo'+(cls?' '+cls:''));i.src=LOGO;i.alt='GrofGram';return i}
+function login(){var a=screen(),slides=el('div','slides'),dots=el('div','dots');
+[['GrofGram','Наш мессенджер. Чаты, группы и каналы.'],['Подарки и NFT','Дари, улучшай и продавай на маркете.'],['Кланы','Собирай своих: тег, герб и общий чат.']].forEach(function(x,i){add(slides,add(el('div'),logoImg(),el('h1',null,x[0]),el('p',null,x[1])));add(dots,el('i',i?'':'on'))});
+slides.onscroll=function(){var n=Math.round(slides.scrollLeft/slides.clientWidth);Array.prototype.forEach.call(dots.children,function(d,i){d.className=i==n?'on':''})};
+add(a,el('div','sp'),slides,dots,el('div','sp'),btn('Начать общение',phoneStep,'cta'))}
+function keypad(input,max){var k=el('div','keys');[['1',''],['2','ABC'],['3','DEF'],['4','GHI'],['5','JKL'],['6','MNO'],['7','PQRS'],['8','TUV'],['9','WXYZ'],null,['0','+'],['del','']].forEach(function(x){if(!x){add(k,el('span'));return}
+var b=el('button');if(x[0]=='del')add(b,icon('del'));else add(b,el('span',null,x[0]),el('small',null,x[1]));
+b.onpointerdown=function(e){e.preventDefault()};
+b.onclick=function(){var v=input.value;input.value=x[0]=='del'?v.slice(0,-1):(v+x[0]).slice(0,max);input.oninput()};add(k,b)});return k}
+function digits(ph,max){var i=el('input');i.inputMode='none';i.autocomplete='off';i.placeholder=ph;return i}
+var busy=false;
+function once(fn){if(busy)return;busy=true;return fn().then(function(){busy=false},function(e){busy=false;throw e})}
+function phoneStep(){var a=screen(),inp=digits('999 00000000',11);
+function send(){var phone='+'+inp.value;if(inp.value.length<11)return alert('Введи номер целиком');return once(function(){return api('send_code',{phone:phone}).then(function(){codeStep(phone)})})}
+inp.oninput=function(){inp.value=inp.value.replace(/\D/g,'').slice(0,11)};
+var f=add(el('div','field focus'),el('label',null,'Номер телефона'),el('span',null,'+'),inp);
+var next=ib('arrow',send,'next');
+add(a,el('div','sp'),logoImg('s'),el('h2',null,'Номер телефона'),el('p',null,'Получи номер у нашего бота и введи его здесь.'),add(el('div','field'),el('span',null,'GrofGram'),el('span','mute','+999')),f,
+btn('Открыть бота',function(){return api('bot').then(function(d){location.href=d.url})},'link'),el('div','sp'),next,keypad(inp,11))}
+function codeStep(phone){var a=screen(),inp=digits('',6),cells=el('div','cells');for(var i=0;i<6;i++)add(cells,el('b'));add(cells,inp);inp.value='';var last='';
+function paint(){for(var i=0;i<6;i++){var c=cells.children[i],ch=inp.value.charAt(i);if(c.textContent!=ch){c.textContent=ch;c.className=ch?'full':''}c.classList.toggle('cur',i==inp.value.length)}}
+inp.oninput=function(){inp.value=inp.value.replace(/\D/g,'').slice(0,6);cells.classList.remove('bad');paint();
+if(inp.value.length==6&&inp.value!=last){last=inp.value;Promise.resolve(once(function(){return api('login',{phone:phone,code:inp.value}).then(function(d){if(d.need_name)return nameStep(phone,inp.value);return enter(d)})})).catch(function(e){cells.classList.add('bad');alert(e.message);setTimeout(function(){inp.value='';last='';paint()},600)})}};
+paint();add(a,el('div','sp'),logoImg('s'),el('h2',null,'Введи код'),el('p',null,'Код пришёл в Telegram-бот для номера '+phone),cells,
+btn('Отправить ещё раз',function(){return api('send_code',{phone:phone}).then(function(){alert('Код отправлен')})},'link'),btn('Изменить номер',phoneStep,'link'),el('div','sp'),keypad(inp,6))}
+function enter(d){T=d.token;localStorage.setItem('gg',T);return start()}
+function nameStep(phone,code){var a=screen(),n=el('input');n.placeholder='';n.maxLength=40;
+var go2=function(){if(!n.value.trim())return alert('Напиши своё имя');return once(function(){return api('login',{phone:phone,code:code,name:n.value}).then(enter)})};
+add(a,el('div','sp'),logoImg('s'),el('h2',null,'Как тебя зовут?'),el('p',null,'Это имя увидят другие люди.'),add(el('div','field focus'),el('label',null,'Имя'),n),el('div','sp'),ib('arrow',go2,'next'),el('div','sp'));n.focus()}
 function start(){return api('me').then(function(d){me=d;return api('deco')}).then(function(d){deco=d.deco;go('chats')})}
 function chats(){var editing=false,old='';
-var status=el('span','pill','соединение'),menu=el('div','menu');menu.hidden=true;
+var status=el('span','pill','соединение'),menu=el('div','menu');menu.hidden=true;status.hidden=true;
 function mi(text,ic,fn){return add(btn(text,fn,''),icon(ic))}
 add(menu,mi('Новая группа','group',function(){create('group')}),mi('Новый канал','horn',function(){create('channel')}),mi('Избранное','mark',saved));
 var title=add(el('div','title'),add(el('div'),ava(me),el('span',null,'Чаты')),status);title.querySelector('.ava').classList.add('mini');
 var edit=btn('Изм.',function(){editing=!editing;edit.textContent=editing?'Готово':'Изм.';old=''});
 var left=add(el('div'),edit);var right=add(el('div','acts'),ib('pen',function(){menu.hidden=!menu.hidden}),ib('search',search));right.style.margin=0;
 var list=el('div');add(app,add(el('div','top'),left,title,right),list,menu);nav();
-loop(function(v){return api('chats').then(function(d){status.hidden=true;var s=JSON.stringify(d)+editing;if(v!=view||s==old)return;old=s;list.textContent='';
+function draw(d){var s=JSON.stringify(d)+editing;if(s==old)return;old=s;list.textContent='';
 if(!d.chats.length)add(list,el('p','mute mid','Пока пусто'));
 d.chats.forEach(function(c){var mine=c.last_user==me.id;var r=el('div','small mute mid');
 if(editing)add(r,ib('pin',function(){return api('pin',{id:c.id}).then(function(){old=''})}));
 else add(r,el('div',null,time(c.time)),c.unread?el('span','badge',c.unread):el('div',null,(c.pinned?'📌 ':'')+(mine?(c.other_read>=c.last_id?'✓✓':'✓'):'')));
 if(editing)r.onclick=function(e){e.stopPropagation()};
-c.uid=c.peer;add(list,row(c,c.title,c.last||'',function(){open(c)},r))})},function(e){status.hidden=false;status.textContent='соединение';throw e})})}
+c.uid=c.peer;add(list,row(c,c.title,c.last||'',function(){open(c)},r))})}
+if(cache.chats)draw(cache.chats);
+loop(function(v){return api('chats').then(function(d){status.hidden=true;cache.chats=d;if(v==view)draw(d)},function(e){status.hidden=false;throw e})})}
 function saved(){return api('open_dm',{id:me.id}).then(function(r){open({id:r.id,type:'saved',title:'Избранное'})})}
-function open(c){clear();hideNav();chat=c;last=0;var box=el('div');var status=[];
+function open(c){clear();hideNav();push();chat=c;last=0;var box=el('div');var status=[];
 var top=add(el('div','top'),ib('back',function(){go('chats')}),(function(){var h=add(el('div','grow mid'),name(c.title,c.verified,c.peer),el('div','small mute',c.username?'@'+c.username:''));if(c.peer&&c.peer>1)h.onclick=function(){userView(c.peer)};return h})(),ib('pin',function(){return api('pin',{id:c.id}).then(function(){alert('Готово')})}));
 var bar=el('div','send'),inp=field('Сообщение');var busy=false;
 var sb=ib('send',function(){var t=inp.value.trim();if(!t||busy)return;busy=true;return api('send',{id:c.id,text:t}).then(function(){busy=false;inp.value='';return load(view)},function(e){busy=false;throw e})});
@@ -709,11 +773,11 @@ function load(v){chain=chain.catch(function(){}).then(function(){return api('mes
 d.messages.forEach(function(m){var my=m.user_id==me.id;var e=el('div','msg'+(my?' my':''));if(!my&&c.type=='group'){var who=name(m.name,m.verified,m.user_id);who.onclick=function(){userView(m.user_id)};add(e,who)}add(e,el('div',null,m.text));var f=el('div','small mute',time(m.created));if(my){var k=el('span',null,' ✓');status.push({id:m.id,k:k});add(f,k)}add(e,f);add(box,e);last=m.id});
 status.forEach(function(x){if(x.id<=d.other_read)x.k.textContent=' ✓✓'});if(d.messages.length)window.scrollTo(0,document.body.scrollHeight)});return chain}
 loop(load)}
-function search(){clear();var i=field('Имя или @юзернейм'),list=el('div'),n=0;i.oninput=function(){var my=++n;api('search',{q:i.value}).then(function(d){if(my!=n)return;list.textContent='';
+function search(){clear();push();var i=field('Имя или @юзернейм'),list=el('div'),n=0;i.oninput=function(){var my=++n;api('search',{q:i.value}).then(function(d){if(my!=n)return;list.textContent='';
 d.users.forEach(function(u){u.uid=u.id;add(list,row(u,u.name,u.username?'@'+u.username:'',function(){return api('open_dm',{id:u.id}).then(function(r){open({id:r.id,type:'dm',title:u.name,username:u.username,verified:u.verified})})}))});
 d.chats.forEach(function(c){add(list,row(c,c.title,(c.type=='channel'?'Канал':'Группа')+' @'+c.username,function(){return api('join',{id:c.id}).then(function(){open(c)})}))})}).catch(fail)};
 add(app,add(el('div','top'),ib('back',function(){go('chats')}),el('h2',null,'Поиск'),el('div')),i,list);nav();i.focus()}
-function create(type){clear();var t=field('Название'),u=field('Юзернейм (чтобы находили в поиске)');
+function create(type){clear();push();var t=field('Название'),u=field('Юзернейм (чтобы находили в поиске)');
 add(app,ib('back',function(){go('chats')}),el('h1',null,type=='channel'?'Новый канал':'Новая группа'),t,u,btn('Создать',function(){return api('create',{type:type,title:t.value,username:u.value}).then(function(){go('chats')})},'main'));nav()}
 var feedTab='all',tag='';
 function skeleton(){var b=el('div','box');['45%','30%','100%','75%'].forEach(function(w){var l=el('div','sk');l.style.width=w;add(b,l)});return b}
@@ -722,17 +786,19 @@ var t=field('Что нового?','',true);var a=ava(me);a.classList.add('mini'
 var pb=ib('send',function(){return api('post',{text:t.value}).then(function(){go('feed')})});
 add(app,tabs,add(el('div','box compose'),a,t,pb),list);
 if(feedTab=='tags'){var q=field('#тег',tag);q.onchange=function(){tag=q.value.replace('#','').trim().toLowerCase();load()};add(list,q)}
-var posts=el('div');add(list,posts);add(posts,skeleton(),skeleton(),skeleton());nav();var v=view;
-function load(){api('feed',{following:feedTab=='sub',tag:tag}).then(function(d){if(v!=view)return;posts.textContent='';if(!d.posts.length)add(posts,el('p','mute mid','Постов пока нет'));
+var posts=el('div');add(list,posts);nav();var v=view,key='feed'+feedTab+tag;
+function load(){api('feed',{following:feedTab=='sub',tag:tag}).then(function(d){cache[key]=d;draw(d)}).catch(fail)}
+function draw(d){if(v!=view)return;posts.textContent='';if(!d.posts.length)add(posts,el('p','mute mid','Постов пока нет'));
 d.posts.forEach(function(p){var count=p.likes,on=p.liked,num=el('span',null,count);var like=btn('',function(){return api('like',{id:p.id}).then(function(){on=!on;count+=on?1:-1;num.textContent=count;like.className=on?'liked':''})},on?'liked':'');add(like,icon('heart'),num);
 var acts=add(el('div','acts'),like,p.user_id!=me.id?btn(p.following?'Отписаться':'Подписаться',function(){return api('follow',{id:p.user_id}).then(load)}):null);
-var h=add(el('div','row'),framed(ava(p),p.user_id),add(el('div','grow'),name(p.name,p.verified,p.user_id),el('div','small mute',new Date(p.created).toLocaleString('ru'))));h.onclick=function(){userView(p.user_id)};add(posts,add(el('div','box'),h,el('p',null,p.text),acts))})}).catch(fail)}
+var h=add(el('div','row'),framed(ava(p),p.user_id),add(el('div','grow'),name(p.name,p.verified,p.user_id),el('div','small mute',new Date(p.created).toLocaleString('ru'))));h.onclick=function(){userView(p.user_id)};add(posts,add(el('div','box'),h,el('p',null,p.text),acts))})}
+if(cache[key])draw(cache[key]);else add(posts,skeleton(),skeleton(),skeleton());
 load()}
 function profile(){var pen=ib('pen',edit);var head=add(el('div','top'),el('div'),pen);
 var copy=function(){if(me.username)navigator.clipboard.writeText('@'+me.username).then(function(){alert('Скопировано')})};
 add(app,add(el('div','head'+(prem()&&me.profile_bg?' bg-'+me.profile_bg:'')),head,framed(ava(me,true),me.id,true),add(el('div','mid'),name(me.name,me.verified,me.id),el('span','pill','в сети'))),
-group(item('at','#1e88e5',me.username?'@'+me.username:'не задан','Имя пользователя',copy),item('info','#78858f',me.bio||'—','Описание'),item('hash','#7e4fd6',"ID: "+me.id,'Идентификатор'),item('user','#1c8a4b',me.phone,'Номер (виден только тебе)'),item('pin','#e08a00',me.place||'—','Место'),item('clock','#e0315a','На GrofGram с '+new Date(me.created).toLocaleDateString('ru',{day:'numeric',month:'short',year:'numeric'}))));var g=el('div');add(app,el('h2',null,'Мои подарки'),g);nav();var v=view;api('gifts').then(function(d){if(v==view)giftGrid(g,d.gifts,true)}).catch(fail)}
-function edit(){clear();var n=field('Имя',me.name),u=field('юзернейм',me.username),b=field('Пара слов о себе',me.bio,true),p=field('Город или страна',me.place),f=el('input'),avatar=me.avatar;f.type='file';f.accept='image/*';f.hidden=true;
+group(item('at','#1e88e5',me.username?'@'+me.username:'не задан','Имя пользователя',copy),item('info','#78858f',me.bio||'—','Описание'),item('hash','#7e4fd6',"ID: "+me.id,'Идентификатор'),item('user','#1c8a4b',me.phone,'Номер (виден только тебе)'),item('pin','#e08a00',me.place||'—','Место'),item('clock','#e0315a','На GrofGram с '+new Date(me.created).toLocaleDateString('ru',{day:'numeric',month:'short',year:'numeric'}))));var g=el('div');add(app,el('h2',null,'Мои подарки'),g);nav();var v=view;if(cache.gifts)giftGrid(g,cache.gifts,true);api('gifts').then(function(d){var same=JSON.stringify(cache.gifts)==JSON.stringify(d.gifts);cache.gifts=d.gifts;if(v==view&&!same)giftGrid(g,d.gifts,true)}).catch(fail)}
+function edit(){clear();push();var n=field('Имя',me.name),u=field('юзернейм',me.username),b=field('Пара слов о себе',me.bio,true),p=field('Город или страна',me.place),f=el('input'),avatar=me.avatar;f.type='file';f.accept='image/*';f.hidden=true;
 var pic=el('div','mid'),img0=ava(me,true);img0.onclick=function(){f.click()};
 f.onchange=function(){var file=f.files[0];if(file.type=='image/gif'){if(!prem())return alert('Живая аватарка только в Premium');if(file.size>140000)return alert('Гифка должна быть меньше 140 КБ');var rd=new FileReader();rd.onload=function(){avatar=rd.result;var i=el('img','ava big');i.src=avatar;i.onclick=img0.onclick;img0.replaceWith(i);img0=i};rd.readAsDataURL(file);return}var img=new Image();img.onload=function(){var c=document.createElement('canvas');c.width=c.height=160;var s=Math.min(img.width,img.height);c.getContext('2d').drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,160,160);avatar=c.toDataURL('image/jpeg',0.75);var i=el('img','ava big');i.src=avatar;i.onclick=img0.onclick;img0.replaceWith(i);img0=i};img.src=URL.createObjectURL(f.files[0])};
 add(pic,img0,btn('Сменить фото',function(){f.click()}),f);
@@ -759,7 +825,7 @@ if(x.sale_price)add(m.box,btn('Снять с продажи ('+x.sale_price+' �
 else{var p=field('Цена, минимум '+x.min_price+' 💎');p.type='number';add(m.box,p,btn('Выставить на маркет',function(){return api('sell',{id:x.id,price:Number(p.value)||-1}).then(done)},'main green'))}}
 function pickUser(done){var m=modal(),i=field('Имя или @юзернейм'),list=el('div'),n=0;add(m.box,el('h2',null,'Кому подарить?'),i,list);i.oninput=function(){var k=++n;api('search',{q:i.value}).then(function(d){if(k!=n)return;list.textContent='';d.users.filter(function(u){return u.id!=me.id&&u.id>1}).forEach(function(u){u.uid=u.id;add(list,row(u,u.name,u.username?'@'+u.username:'',function(){m.close();return done(u)}))})}).catch(fail)};i.focus()}
 var shopTab='gift';
-function shop(){clear();var v=view,box=el('div'),bal=btn('💎 '+me.rubies,function(){},'ruby');
+function shop(){clear();push();var v=view,box=el('div'),bal=btn('💎 '+me.rubies,function(){},'ruby');
 var top=add(el('div','top'),ib('back',function(){go('settings')}),el('h2',null,'Магазин'),btn('Пополнить',function(){return api('topup').then(function(d){location.href=d.url})}),bal);
 var tabs=el('div','tabs');[['gift','Подарки'],['frame','Рамки']].forEach(function(t){add(tabs,btn(t[1],function(){shopTab=t[0];shop()},shopTab==t[0]?'on':''))});add(app,top,tabs,box);nav();
 api('shop').then(function(d){if(v!=view)return;me.rubies=d.rubies;bal.textContent='💎 '+d.rubies;var list=d.nfts.filter(function(n){return n.kind==shopTab});if(!list.length)add(box,el('p','mute mid','Пока пусто'));var g=el('div','g3');add(box,g);
@@ -769,18 +835,18 @@ function ok(){m.close();alert('Готово 🎁');return refresh().then(shop)}
 var a=btn('Подарить человеку',function(){pickUser(function(u){if(confirm('Подарить «'+n.title+'» — '+u.name+' за '+n.price+' 💎?'))return api('buy',{id:n.id,to:u.id}).then(ok)})},'main green');
 var b=btn(n.kind=='frame'?'Купить себе':'Подарить себе',function(){return api('buy',{id:n.id}).then(ok)},'main gray');
 add(m.box,a,b);if(lack>0){a.disabled=b.disabled=true;a.className+=' off';b.className+=' off';add(m.box,el('p','mute','Не хватает '+lack+' рубинов'))}}
-function market(){clear();var v=view,box=el('div'),bal=btn('💎 '+me.rubies,function(){},'ruby');add(app,head('Маркет',function(){go('settings')},bal),box);nav();
+function market(){clear();push();var v=view,box=el('div'),bal=btn('💎 '+me.rubies,function(){},'ruby');add(app,head('Маркет',function(){go('settings')},bal),box);nav();
 api('market').then(function(d){if(v!=view)return;me.rubies=d.rubies;bal.textContent='💎 '+d.rubies;if(!d.gifts.length){add(box,el('p','mute mid','На маркете пока пусто. Улучши подарок в профиле и выставь его.'));return}var g=el('div','g3');add(box,g);
 d.gifts.forEach(function(x){add(g,tile3(x,'💎 '+x.sale_price,function(){var m=modal(),st=el('div','stage');paint(st,x);add(st,picture(src(x),'pic'));add(m.box,st,el('h2',null,x.title),el('div','mute',x.variant+' · #'+x.serial+' · продаёт '+x.owner));
 if(x.user_id==me.id)add(m.box,btn('Снять с продажи',function(){return api('sell',{id:x.id,price:0}).then(function(){m.close();market()})},'main gray'));
 else add(m.box,btn('Купить за '+x.sale_price+' 💎',function(){if(confirm('Купить за '+x.sale_price+' 💎?'))return api('mbuy',{id:x.id,price:x.sale_price}).then(function(){m.close();alert('Твоё 🎉');market()})},'main green'))}))})}).catch(fail)}
-function userView(id){if(id==me.id)return go('profile');clear();var v=view;add(app,ib('back',function(){go('chats')}));
+function userView(id){if(id==me.id)return go('profile');clear();push();var v=view;add(app,ib('back',function(){go('chats')}));
 api('user',{id:id}).then(function(d){if(v!=view)return;var u=d.user;var g=el('div');
 add(app,add(el('div','head'+(u.profile_bg?' bg-'+u.profile_bg:'')),framed(ava(u,true),u.id,true),add(el('div','mid'),name(u.name,u.verified,u.id),el('span','pill',u.online?'в сети':(u.seen?'был(а) '+new Date(u.seen).toLocaleString('ru'):'не в сети')))),
 group(item('at','#1e88e5',u.username?'@'+u.username:'не задан','Имя пользователя'),item('info','#78858f',u.bio||'—','Описание')),
 btn('Написать',function(){return api('open_dm',{id:u.id}).then(function(r){open({id:r.id,type:'dm',title:u.name,username:u.username,verified:u.verified,peer:u.id})})},'main'),el('h2',null,'Подарки'),g);giftGrid(g,d.gifts,false)}).catch(fail)}
 var EMB=['👑','💀','⚡','🔥','🐺','🛡'],COL=['#8e44ec','#e5484d','#2b7fff','#1c8a4b','#f59300'];
-function clans(){clear();var v=view,box=el('div');add(app,head('Кланы',function(){go('settings')}),box);nav();
+function clans(){clear();push();var v=view,box=el('div');add(app,head('Кланы',function(){go('settings')}),box);nav();
 function line(c,list){var s=el('div','shield',c.emblem);s.style.borderColor=c.color;s.style.width='52px';s.style.height='58px';s.style.fontSize='22px';s.style.margin='0';
 var r=add(el('div','item'),s,add(el('div','grow'),el('b',null,c.name+' ['+c.tag+']'),el('div','small mute',c.members+' / 200 участников')),me.clan_id?null:btn('Вступить',function(){return api('clan_join',{id:c.id}).then(refresh).then(clans)}));add(list,r)}
 api('clans').then(function(d){if(v!=view)return;
@@ -792,7 +858,7 @@ q.oninput=function(){api('clans',{q:q.value}).then(function(r){fill(r.top)}).cat
 function clanNew(){var m=modal(),n=field('Название клана'),t=field('Тег (2-5 букв)'),emblem=EMB[0],color=COL[0];t.maxLength=5;
 function pick(list,set,paintIt){var p=el('div','pick');list.forEach(function(x,i){var b=btn(paintIt?' ':x,function(){set(x);p.querySelectorAll('button').forEach(function(y){y.className=''});b.className='on'},i?'':'on');if(paintIt)b.style.background=x;add(p,b)});return p}
 add(m.box,el('h2',null,'Новый клан'),n,t,pick(EMB,function(x){emblem=x}),pick(COL,function(x){color=x},true),btn('Создать за 2 000 💎',function(){return api('clan_create',{name:n.value,tag:t.value,emblem:emblem,color:color}).then(function(){m.close();return refresh().then(clans)})},'main green'))}
-function premium(){clear();add(app,ib('back',function(){go('settings')}));
+function premium(){clear();push();add(app,ib('back',function(){go('settings')}));
 var active=prem();add(app,add(el('div','hero'),el('b','s','★'),el('h1',null,'GrofGram Premium'),el('p',null,active?'Активен до '+new Date(me.premium_until).toLocaleDateString('ru'):'Заметный профиль и больше места'),el('div','price','500 💎 / 30 дней')));
 function styles(title,key){var m=modal(),p=el('div','pick');add(m.box,el('h2',null,title),p);[['','Обычный'],['gold','Золото'],['rainbow','Перелив'],['pink','Розовый'],['blue','Синий']].forEach(function(x){add(p,btn(x[1],function(){var body={};body[key]=x[0];return api('style',body).then(refresh).then(function(){m.close();alert('Готово')})},me[key]==x[0]?'on':''))})}
 function need(fn){return function(){if(!prem())return alert('Сначала оформи Premium');return fn()}}
@@ -807,16 +873,16 @@ group(item('horn','#2f7de1','Больше своего','5 каналов и 5 �
 btn((active?'Продлить':'Оформить')+' за 500 💎',function(){if(confirm('Списать 500 💎 за 30 дней?'))return api('premium').then(refresh).then(premium)},'main green'));nav()}
 function settings(){var q=field('Поиск');var box=el('div');
 var who=add(el('div','item'),ava(me),add(el('div','grow'),name(me.name,me.verified,me.id),el('div','small mute',me.username?'@'+me.username:'')));who.onclick=function(){go('profile')};
-function out(){return api('logout').then(function(){T='';localStorage.removeItem('gg');login()})}
+function out(){return api('logout').then(function(){T='';localStorage.removeItem('gg');cache={};login()})}
 add(box,group(item('bell','#e53935','Уведомления','',soon),item('mark','#a24bd0','Магазин','',shop),item('hash','#0a84ff','Маркет','',market),item('group','#5e5bd6','Кланы','',clans),item('heart','#e09a1b','GrofGram Premium','',premium),item('heart','#c62848','Рубины','',shop,String(me.rubies))),
-group(item('lock','#0a84ff','Конфиденциальность','',soon),item('devices','#f59300','Выйти со всех устройств','',function(){return api('logout_all').then(function(){T='';localStorage.removeItem('gg');login()})}),item('info','#0a84ff','Поддержка','',function(){go('chats')})),
+group(item('lock','#0a84ff','Конфиденциальность','',soon),item('devices','#f59300','Выйти со всех устройств','',function(){return api('logout_all').then(function(){T='';localStorage.removeItem('gg');cache={};login()})}),item('info','#0a84ff','Поддержка','',function(){go('chats')})),
 group(item('out','#b3261e','Выйти','',out)));
 q.oninput=function(){var s=q.value.toLowerCase();box.querySelectorAll('.item').forEach(function(x){x.hidden=x.textContent.toLowerCase().indexOf(s)<0})};
 add(app,el('h1',null,'Настройки'),q,group(who),box);nav()}
 if(T)start().catch(fail);else login();
 `;
 
-const page = (title, script) => new Response('<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#000000"><title>' + title + '</title><style>' + CSS + '</style></head><body><div id="app"></div><script>' + script + '</script></body></html>', { headers: { "content-type": "text/html; charset=utf-8", "x-frame-options": "DENY" } });
+const page = (title, script) => new Response('<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#000000"><meta name="color-scheme" content="dark"><link rel="icon" href="' + LOGO + '"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap"><title>' + title + '</title><style>' + CSS + '</style></head><body><div id="app"></div><script>var LOGO="' + LOGO + '";' + script + '</script></body></html>', { headers: { "content-type": "text/html; charset=utf-8", "x-frame-options": "DENY" } });
 
 export default {
   async fetch(req, env) {
@@ -843,6 +909,7 @@ export default {
       if (!env.BOT_TOKEN) throw new Err("Не задан BOT_TOKEN", 500);
       if (!ready) { await env.DB.batch(SCHEMA.map(s => env.DB.prepare(s)));
         for (const s of UPGRADE) await run(env, s).catch(e => { if (!String(e.message).includes("duplicate column")) throw e; });
+        await run(env, "UPDATE users SET avatar=? WHERE id=1 AND avatar!=?", LOGO, LOGO);
         ready = true; }
       if (url.pathname === "/tg") {
         if (req.headers.get("x-telegram-bot-api-secret-token") !== await sha("hook" + botToken(env))) return new Response("no", { status: 403 });
