@@ -15,21 +15,28 @@ button{background:#1c1c1e;color:#fff;border:1px solid #333;border-radius:24px;pa
 <body>
 <h1>GrofGram · Админка</h1>
 <div id="app"></div>
+<noscript>Открой эту страницу в браузере: тут нужен JavaScript.</noscript>
 <script>
 var app=document.getElementById('app'),P='',S='',data=null,find='',openId=0;
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
 function add(p){for(var i=1;i<arguments.length;i++)p.appendChild(arguments[i]);return p}
-function btn(x,fn,c){var b=el('button',c,x);b.onclick=function(){b.disabled=true;Promise.resolve(fn()).catch(function(e){alert(e.message)}).then(function(){b.disabled=false})};return b}
+function btn(x,fn,c){var b=el('button',c,x);b.onclick=function(){b.disabled=true;Promise.resolve().then(fn).catch(function(e){alert(e.message)}).then(function(){b.disabled=false})};return b}
 function field(ph,type){var i=el(type=='area'?'textarea':'input');i.placeholder=ph;if(type&&type!='area')i.type=type;return i}
 function picker(){var box=el('div'),file=field('','file'),prev=el('img'),image='';file.accept='image/*';prev.hidden=true;
 file.onchange=function(){var img=new Image();img.onload=function(){var c=document.createElement('canvas');c.width=c.height=320;var k=320/Math.max(img.width,img.height),w=img.width*k,h=img.height*k;c.getContext('2d').drawImage(img,(320-w)/2,(320-h)/2,w,h);image=c.toDataURL('image/webp',0.9);prev.src=image;prev.hidden=false};img.src=URL.createObjectURL(file.files[0])};
 add(box,file,prev);return {box:box,value:function(){return image}}}
-function api(p,body){body=body||{};body.password=P;return fetch(S+'/api/admin/'+p,{method:'POST',body:JSON.stringify(body)}).then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error);return d})})}
+function api(p,body){body=body||{};body.password=P;var stop=new AbortController();setTimeout(function(){stop.abort()},20000);return fetch(S+'/api/admin/'+p,{method:'POST',body:JSON.stringify(body),signal:stop.signal}).then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error);return d})})}
 function act(p,body,question){return function(){if(question&&!confirm(question))return;return api(p,body).then(load)}}
 function load(){return api('list').then(function(d){data=d;draw()})}
-function login(){var s=field('Адрес сервера https://grofgram.имя.workers.dev','url'),p=field('Пароль админа','password');
-try{s.value=localStorage.getItem('gg_server')||''}catch(e){}
-add(app,s,p,btn('Войти',function(){S=s.value.trim().replace(/\/+$/,'');if(!/^https:\/\/[A-Za-z0-9.-]+$/.test(S))throw new Error('Адрес должен начинаться с https://');P=p.value;return load().then(function(){try{localStorage.setItem('gg_server',S)}catch(e){}})},'main'))}
+var SERVER='https://grofgram.milan-76-olga2013.workers.dev';
+// принимаем адрес в любом виде: с большой буквы, без https://, с хвостом после домена
+function address(v){var m=v.trim().toLowerCase().match(/^(?:https:\/\/)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?:[\/?#].*)?$/);return m?'https://'+m[1]:''}
+function login(){var s=field('Адрес сервера','url'),p=field('Пароль админа','password'),note=el('div','card');note.hidden=true;
+try{s.value=localStorage.getItem('gg_server')||SERVER}catch(e){s.value=SERVER}
+function say(t){note.textContent=t;note.hidden=false}
+var go=btn('Войти',function(){S=address(s.value);P=p.value;if(!S)return say('Проверь адрес сервера: '+SERVER);if(!P)return say('Введи пароль админа');say('Вхожу…');go.textContent='Вхожу…';
+return load().then(function(){try{localStorage.setItem('gg_server',S)}catch(e){}},function(e){go.textContent='Войти';say(e.name=='TypeError'||e.name=='AbortError'?'Сервер не отвечает. Проверь адрес и интернет, попробуй с VPN или без него.':e.message)})},'main');
+p.onkeydown=function(e){if(e.key=='Enter')go.click()};add(app,s,p,go,note)}
 function verifyBox(card,path,o){var note=field('Примечание: кто это. Видно всем по нажатию на галочку','area');note.maxLength=200;note.value=o.vnote||'';
 add(card,note,btn(o.verified?'Сохранить примечание':'✔ Выдать галочку',function(){return api(path,{id:o.id,on:true,note:note.value}).then(load)}));
 if(o.verified)add(card,btn('Снять галочку',act(path,{id:o.id,on:false},'Снять галочку?')))}
