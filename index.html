@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GrofGram Admin</title>
+<style>
+*{box-sizing:border-box}body{background:#000;color:#fff;font:16px system-ui,sans-serif;max-width:600px;margin:auto;padding:16px}
+input,textarea,select{width:100%;background:#111;color:#fff;border:1px solid #2a2a2c;border-radius:14px;padding:13px;font:inherit;margin:5px 0}
+button{background:#1c1c1e;color:#fff;border:1px solid #333;border-radius:24px;padding:10px 16px;font:inherit;margin:6px 6px 0 0}
+.main{background:#1a73e8;border:0;width:100%}.card{background:#151517;border-radius:18px;padding:14px;margin:12px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+[hidden]{display:none}input[type=color]{height:48px;padding:4px}.stage{border-radius:16px;padding:8px;margin-top:10px}img{max-width:140px;border-radius:14px;display:block;margin:8px 0}
+</style>
+</head>
+<body>
+<h1>GrofGram · Админка</h1>
+<div id="app"></div>
+<script>
+var app=document.getElementById('app'),P='',S='',data=null,find='',openId=0;
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function add(p){for(var i=1;i<arguments.length;i++)p.appendChild(arguments[i]);return p}
+function btn(x,fn,c){var b=el('button',c,x);b.onclick=function(){b.disabled=true;Promise.resolve(fn()).catch(function(e){alert(e.message)}).then(function(){b.disabled=false})};return b}
+function field(ph,type){var i=el(type=='area'?'textarea':'input');i.placeholder=ph;if(type&&type!='area')i.type=type;return i}
+function picker(){var box=el('div'),file=field('','file'),prev=el('img'),image='';file.accept='image/*';prev.hidden=true;
+file.onchange=function(){var img=new Image();img.onload=function(){var c=document.createElement('canvas');c.width=c.height=320;var k=320/Math.max(img.width,img.height),w=img.width*k,h=img.height*k;c.getContext('2d').drawImage(img,(320-w)/2,(320-h)/2,w,h);image=c.toDataURL('image/webp',0.9);prev.src=image;prev.hidden=false};img.src=URL.createObjectURL(file.files[0])};
+add(box,file,prev);return {box:box,value:function(){return image}}}
+function api(p,body){body=body||{};body.password=P;return fetch(S+'/api/admin/'+p,{method:'POST',body:JSON.stringify(body)}).then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error);return d})})}
+function act(p,body,question){return function(){if(question&&!confirm(question))return;return api(p,body).then(load)}}
+function load(){return api('list').then(function(d){data=d;draw()})}
+function login(){var s=field('Адрес сервера https://grofgram.имя.workers.dev','url'),p=field('Пароль админа','password');
+try{s.value=localStorage.getItem('gg_server')||''}catch(e){}
+add(app,s,p,btn('Войти',function(){S=s.value.trim().replace(/\/+$/,'');if(!/^https:\/\/[A-Za-z0-9.-]+$/.test(S))throw new Error('Адрес должен начинаться с https://');P=p.value;return load().then(function(){try{localStorage.setItem('gg_server',S)}catch(e){}})},'main'))}
+function verifyBox(card,path,o){var note=field('Примечание: кто это. Видно всем по нажатию на галочку','area');note.maxLength=200;note.value=o.vnote||'';
+add(card,note,btn(o.verified?'Сохранить примечание':'✔ Выдать галочку',function(){return api(path,{id:o.id,on:true,note:note.value}).then(load)}));
+if(o.verified)add(card,btn('Снять галочку',act(path,{id:o.id,on:false},'Снять галочку?')))}
+function draw(){var y=window.scrollY;app.textContent='';
+add(app,el('div','card','Пользователей: '+data.stats.users+'\nСообщений: '+data.stats.messages+'\nПостов: '+data.stats.posts),btn('Обновить',load));
+
+add(app,el('h2',null,'Выпустить подарок или рамку'));
+var kind=el('select');[['gift','Подарок'],['frame','Рамка на аватарку (PNG с прозрачной серединой)']].forEach(function(x){var o=el('option',null,x[1]);o.value=x[0];add(kind,o)});
+var t=field('Название'),price=field('Цена в рубинах','number'),supply=field('Сколько штук','number'),pic=picker();
+add(app,kind,t,price,supply,pic.box,btn('Выпустить',function(){return api('nft_create',{kind:kind.value,title:t.value,price:price.value,supply:supply.value,image:pic.value()}).then(load)},'main'));
+
+add(app,el('h2',null,'Список NFT'));
+data.nfts.forEach(function(n){var card=el('div','card',(n.kind=='frame'?'🖼 ':'🎁 ')+n.title+(n.hidden?' (снят с продажи)':'')+'\n'+n.price+' 💎 · продано '+n.sold+' из '+n.supply);var i=el('img');i.src=S+'/nft/'+n.id;add(card,i,btn(n.hidden?'Вернуть в продажу':'Снять с продажи',act('nft_hide',{id:n.id})));
+if(n.kind=='gift'){add(card,btn(openId==n.id?'Закрыть настройки':'⚙️ Настройки NFT',function(){openId=openId==n.id?0:n.id;draw()}))}
+if(openId==n.id&&n.kind=='gift'){var up=field('Цена улучшения','number'),min=field('Минимальная цена на маркете','number');up.value=n.upgrade_price;min.value=n.min_price;
+add(card,el('p',null,'Цена улучшения, 💎'),up,el('p',null,'Минимальная цена на маркете, 💎'),min,btn('Сохранить цены',function(){return api('nft_settings',{id:n.id,upgrade_price:up.value,min_price:min.value}).then(load)}),el('h3',null,'Улучшения'));
+data.variants.filter(function(v){return v.nft_id==n.id}).forEach(function(v){var s=el('div','stage');s.style.background='radial-gradient(circle,'+v.color1+','+v.color2+')';var im=el('img');im.src=S+'/v/'+v.id;add(s,im);add(card,s,el('p',null,v.name+' · шанс '+v.weight+(v.hidden?' · выключено':'')),btn(v.hidden?'Включить':'Выключить',act('variant_hide',{id:v.id})))});
+var vn=field('Название улучшения'),c1=field('','color'),c2=field('','color'),w=field('Шанс (чем больше, тем чаще)','number'),vp=picker();c1.value='#3a7bd5';c2.value='#0b1a33';w.value=10;
+add(card,el('h3',null,'Добавить улучшение'),vn,el('p',null,'Фон: центр и края'),c1,c2,w,vp.box,btn('Добавить',function(){return api('variant_add',{id:n.id,name:vn.value,color1:c1.value,color2:c2.value,weight:w.value,image:vp.value()}).then(load)},'main'))}
+add(app,card)});
+
+var p888=field('Цена номера +888 в звёздах','number');p888.value=data.price888;
+add(app,el('h2',null,'Анонимные номера +888'),p888,btn('Сохранить цену',function(){return api('price888',{price:p888.value}).then(load)}));
+
+add(app,el('h2',null,'Люди'));
+var q=field('Поиск по имени, юзернейму, номеру'),list=el('div');q.value=find;add(app,q,list);
+function people(){list.textContent='';data.users.filter(function(u){return (u.name+' '+(u.username||'')+' '+u.phone).toLowerCase().indexOf(find.toLowerCase())>=0}).forEach(function(u){
+var amount=field('Сколько рубинов (с минусом — списать)','number');
+var card=add(el('div','card',u.name+(u.verified?' ✅':'')+(u.frozen?' ❄️':'')+(u.premium?' ★':'')+(u.banned?' ⛔':'')+'\n@'+(u.username||'—')+' · '+u.phone+'\nБаланс: '+u.rubies+' 💎'),amount,
+btn('Выдать 💎',function(){return api('rubies',{id:u.id,amount:amount.value}).then(load)}),
+btn('Premium +30 дней',act('premium',{id:u.id},'Выдать Premium '+u.name+'?')),
+btn(u.frozen?'Разморозить':'Заморозить',act('freeze',{id:u.id},u.frozen?null:'Заморозить '+u.name+'?')),
+btn(u.banned?'Разбанить':'Бан',act('ban',{id:u.id},u.banned?null:'Забанить '+u.name+'?')));if(u.phone.indexOf('+888')!==0)add(card,btn('Выдать номер +888',act('number888',{id:u.id},'Заменить номер '+u.name+' на +888?')));verifyBox(card,'verify',u);add(list,card)})}
+q.oninput=function(){find=q.value;people()};people();
+
+add(app,el('h2',null,'Группы и каналы'));
+data.chats.forEach(function(c){var card=el('div','card',c.title+(c.verified?' ✅':''));verifyBox(card,'verify_chat',c);add(app,card)});
+
+var msg=field('Сообщение всем от GrofGram','area');
+add(app,el('h2',null,'Рассылка'),msg,btn('Отправить всем',function(){if(confirm('Отправить всем?'))return api('broadcast',{text:msg.value}).then(function(){msg.value='';alert('Отправлено')})},'main'));
+window.scrollTo(0,y)}
+login();
+</script>
+</body>
+</html>
