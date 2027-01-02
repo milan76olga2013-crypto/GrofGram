@@ -21,6 +21,10 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS variants(id INTEGER PRIMARY KEY AUTOINCREMENT,nft_id INTEGER,name TEXT,image TEXT,color1 TEXT,color2 TEXT,weight INTEGER DEFAULT 10,hidden INTEGER DEFAULT 0)",
   "CREATE TABLE IF NOT EXISTS clans(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT UNIQUE COLLATE NOCASE,tag TEXT UNIQUE COLLATE NOCASE,emblem TEXT,color TEXT,owner INTEGER,chat_id INTEGER DEFAULT 0,created INTEGER)",
   "CREATE TABLE IF NOT EXISTS views(user_id INTEGER,viewer INTEGER,at INTEGER,PRIMARY KEY(user_id,viewer))",
+  "CREATE TABLE IF NOT EXISTS comments(id INTEGER PRIMARY KEY AUTOINCREMENT,post_id INTEGER,user_id INTEGER,text TEXT,created INTEGER)",
+  "CREATE INDEX IF NOT EXISTS i_com ON comments(post_id,id)",
+  "CREATE TABLE IF NOT EXISTS donations(id INTEGER PRIMARY KEY AUTOINCREMENT,from_id INTEGER,to_id INTEGER,post_id INTEGER,comment_id INTEGER DEFAULT 0,amount INTEGER CHECK(amount>0),created INTEGER)",
+  "CREATE INDEX IF NOT EXISTS i_don ON donations(post_id,comment_id)",
   "CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY,v TEXT)",
   "CREATE TABLE IF NOT EXISTS payments(charge TEXT PRIMARY KEY,user_id INTEGER,stars INTEGER,rubies INTEGER,created INTEGER)",
   "CREATE TRIGGER IF NOT EXISTS t_pay AFTER INSERT ON payments BEGIN UPDATE users SET rubies=rubies+NEW.rubies WHERE id=NEW.user_id; END",
@@ -31,12 +35,13 @@ let hooked = false;
 
 // новые колонки и триггеры: деньги списываются одной операцией вместе с покупкой
 const COLS = { chats: ["vnote TEXT DEFAULT ''", "verified_at INTEGER DEFAULT 0"],
-  users: ["vnote TEXT DEFAULT ''", "verified_at INTEGER DEFAULT 0", "rubies INTEGER DEFAULT 0", "frozen INTEGER DEFAULT 0", "premium_until INTEGER DEFAULT 0", "name_color TEXT DEFAULT ''", "profile_bg TEXT DEFAULT ''", "frame INTEGER DEFAULT 0", "pm_premium INTEGER DEFAULT 0", "clan_id INTEGER DEFAULT 0"],
+  users: ["name_font TEXT DEFAULT ''", "emoji TEXT DEFAULT ''", "banner TEXT DEFAULT ''", "invisible INTEGER DEFAULT 0", "vnote TEXT DEFAULT ''", "verified_at INTEGER DEFAULT 0", "rubies INTEGER DEFAULT 0", "frozen INTEGER DEFAULT 0", "premium_until INTEGER DEFAULT 0", "name_color TEXT DEFAULT ''", "profile_bg TEXT DEFAULT ''", "frame INTEGER DEFAULT 0", "pm_premium INTEGER DEFAULT 0", "clan_id INTEGER DEFAULT 0"],
   nfts: ["kind TEXT DEFAULT 'gift'", "upgrade_price INTEGER DEFAULT 25", "min_price INTEGER DEFAULT 100"],
   items: ["variant_id INTEGER DEFAULT 0", "sale_price INTEGER DEFAULT 0", "from_id INTEGER DEFAULT 0"] };
 const UPGRADE = [
   ...Object.entries(COLS).flatMap(([t, cols]) => cols.map(c => "ALTER TABLE " + t + " ADD COLUMN " + c)),
   "DROP TRIGGER IF EXISTS t_buy",
+  "CREATE TRIGGER IF NOT EXISTS t_donate AFTER INSERT ON donations BEGIN UPDATE users SET rubies=rubies-NEW.amount WHERE id=NEW.from_id; UPDATE users SET rubies=rubies+NEW.amount WHERE id=NEW.to_id; END",
   "CREATE TRIGGER IF NOT EXISTS t_money BEFORE UPDATE OF rubies ON users WHEN NEW.rubies<0 BEGIN SELECT RAISE(ABORT,'no_rubies'); END",
   "CREATE TRIGGER IF NOT EXISTS t_gift AFTER INSERT ON items BEGIN UPDATE users SET rubies=rubies-(SELECT price FROM nfts WHERE id=NEW.nft_id) WHERE id=CASE WHEN NEW.from_id>0 THEN NEW.from_id ELSE NEW.user_id END; UPDATE nfts SET sold=sold+1 WHERE id=NEW.nft_id; END",
   "CREATE TRIGGER IF NOT EXISTS t_upgrade AFTER UPDATE OF variant_id ON items WHEN OLD.variant_id=0 AND NEW.variant_id>0 BEGIN UPDATE users SET rubies=rubies-(SELECT upgrade_price FROM nfts WHERE id=NEW.nft_id) WHERE id=NEW.user_id; END",
@@ -45,6 +50,9 @@ const UPGRADE = [
 ];
 const PREMIUM_PRICE = 500, CLAN_PRICE = 2000, MONTH = 30 * 864e5;
 const isPremium = u => u.premium_until > now();
+const NAME_COLORS = ["", "gold", "rainbow", "pink", "blue", "green", "red", "violet"];
+const FONTS = ["", "mine", "pixel", "round", "script", "hand", "bold", "space"];
+const EMOJI = ["", "🔥", "👑", "💀", "⚡", "❤️", "😎", "🐺", "🎮", "🚀", "💜", "🍀"];
 
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 
@@ -186,16 +194,16 @@ async function profile(env, chat, msg) {
   else {
     const g = await one(env, "SELECT COUNT(*) n FROM items WHERE user_id=?", u.id);
     lines.push("Имя: " + html(u.name) + (u.verified ? " ✅" : ""), "Юзернейм: " + (u.username ? "@" + u.username : "не задан"), "ID: " + u.id,
-      "Рубины: " + u.rubies + " 💎", "Premium: " + (isPremium(u) ? "до " + day(u.premium_until) : "нет"), "Подарки и рамки: " + g.n, "В GrofGram с " + day(u.created));
+      "Stars: " + u.rubies + " 🌟", "Premium: " + (isPremium(u) ? "до " + day(u.premium_until) : "нет"), "Подарки и рамки: " + g.n, "В GrofGram с " + day(u.created));
     if (u.banned) lines.push("⛔ Аккаунт забанен"); else if (u.frozen) lines.push("❄️ Аккаунт заморожен");
   }
   return screenMsg(env, chat, msg, lines.join("\n"), [BACK]);
 }
 const shopMenu = (env, chat, msg) => screenMsg(env, chat, msg, "<b>🛒 Магазин</b>", [
-  [{ text: "💎 Рубины", callback_data: "rubies" }],
+  [{ text: "🌟 Stars", callback_data: "rubies" }],
   [{ text: "🕶 Анонимный номер +888", callback_data: "888" }], BACK]);
-const buyMenu = (env, chat, msg) => screenMsg(env, chat, msg, "Выбери, сколько рубинов купить:", [
-  ...PACKS.map(n => [{ text: n * RUBIES_PER_STAR + " 💎 — " + n + " ⭐", callback_data: "buy:" + n }]),
+const buyMenu = (env, chat, msg) => screenMsg(env, chat, msg, "Выбери, сколько Stars купить:", [
+  ...PACKS.map(n => [{ text: n * RUBIES_PER_STAR + " 🌟 — " + n + " ⭐", callback_data: "buy:" + n }]),
   [{ text: "⬅️ Назад", callback_data: "shop" }]]);
 async function numberMenu(env, chat, msg) {
   const phone = await numberOf(env, chat), price = await price888(env);
@@ -242,8 +250,8 @@ async function bot(env, update) {
     }
     const stars = packOf("stars:" + String(cq.data).split(":")[1]);
     if (!String(cq.data).startsWith("buy:") || !stars) return;
-    if (!await buyer(env, chat)) return tg(env, "sendMessage", { chat_id: chat, text: "Сначала зарегистрируйся в GrofGram, потом покупай рубины." });
-    const title = stars * RUBIES_PER_STAR + " рубинов";
+    if (!await buyer(env, chat)) return tg(env, "sendMessage", { chat_id: chat, text: "Сначала зарегистрируйся в GrofGram, потом покупай Stars." });
+    const title = stars * RUBIES_PER_STAR + " GrofGram Stars";
     return tg(env, "sendInvoice", { chat_id: chat, title, description: title + " для GrofGram", payload: "stars:" + stars, currency: "XTR", prices: [{ label: title, amount: stars }] });
   }
 
@@ -263,17 +271,17 @@ async function bot(env, update) {
     // повторное уведомление с тем же charge не начислит второй раз
     await run(env, "INSERT OR IGNORE INTO payments(charge,user_id,stars,rubies,created) VALUES(?,?,?,?,?)", pay.telegram_payment_charge_id, u.id, stars, stars * RUBIES_PER_STAR, now());
     const b = await one(env, "SELECT rubies FROM users WHERE id=?", u.id);
-    return tg(env, "sendMessage", { chat_id: m.chat.id, text: "Спасибо! Начислено " + stars * RUBIES_PER_STAR + " 💎\nБаланс: " + b.rubies });
+    return tg(env, "sendMessage", { chat_id: m.chat.id, text: "Спасибо! Начислено " + stars * RUBIES_PER_STAR + " 🌟 Stars\nБаланс: " + b.rubies });
   }
 
   const text = m.text || "";
   if (text === "/paysupport") return tg(env, "sendMessage", { chat_id: m.chat.id, text: "Проблема с оплатой? Напиши " + SUPPORT + " и укажи дату и сумму покупки." });
-  if (text === "/terms") return tg(env, "sendMessage", { chat_id: m.chat.id, text: "Рубины — внутренняя валюта GrofGram, номера +888 работают только внутри GrofGram. Их нельзя вывести в деньги или звёзды. Выдаются сразу после оплаты. Вопросы по оплате: /paysupport" });
+  if (text === "/terms") return tg(env, "sendMessage", { chat_id: m.chat.id, text: "Stars GrofGram — внутренняя валюта приложения (это не Telegram Stars), номера +888 работают только внутри GrofGram. Их нельзя вывести в деньги или звёзды. Выдаются сразу после оплаты. Вопросы по оплате: /paysupport" });
 
   const sub = await subscribed(env, m.from.id);
   if (!sub) return askSub(env, m.chat.id, sub);
 
-  if (text === "/start buy" || text === "/buy" || text.includes("Купить рубины")) return buyMenu(env, m.chat.id);
+  if (text === "/start buy" || text === "/buy" || text.includes("Купить рубины") || text.includes("Купить Stars")) return buyMenu(env, m.chat.id);
   if (text.startsWith("/start")) return welcome(env, m.chat.id);
   if (text.includes("номер") || text === "/number" || text === "/profile") return profile(env, m.chat.id);
   return mainMenu(env, m.chat.id);
@@ -294,7 +302,7 @@ async function addDm(env, a, b) {
 }
 const post = (env, chat, user, text) => run(env, "INSERT INTO messages(chat_id,user_id,text,created) VALUES(?,?,?,?)", chat, user, text, now());
 
-const pub = u => ({ id: u.id, name: u.name, username: u.username, bio: u.bio, place: u.place, avatar: u.avatar, verified: u.verified, created: u.created, online: now() - u.seen < 60000 });
+const pub = u => ({ id: u.id, name: u.name, username: u.username, bio: u.bio, place: u.place, avatar: u.avatar, verified: u.verified, created: u.created, online: !(u.invisible && isPremium(u)) && now() - u.seen < 60000 });
 
 async function member(env, chatId, userId) {
   const c = await one(env, "SELECT c.* FROM chats c JOIN members m ON m.chat_id=c.id WHERE c.id=? AND m.user_id=?", chatId, userId);
@@ -375,10 +383,10 @@ async function api(env, path, b, req) {
   if (!me || me.banned) throw new Err("Войди заново", 401);
   if (now() - me.seen > 30000) await run(env, "UPDATE users SET seen=? WHERE id=?", now(), me.id);
   const id = Number(b.id) || 0;
-  if (me.frozen && ["send", "post", "create", "join", "open_dm", "profile", "like", "follow", "buy", "upgrade", "sell", "mbuy", "wear", "clan_create", "clan_join", "clan_leave", "premium", "style"].includes(path)) throw new Err("Аккаунт заморожен", 403);
+  if (me.frozen && ["send", "post", "create", "join", "open_dm", "profile", "like", "follow", "buy", "upgrade", "sell", "mbuy", "wear", "comment", "donate", "clan_create", "clan_join", "clan_leave", "premium", "style"].includes(path)) throw new Err("Аккаунт заморожен", 403);
 
   switch (path) {
-    case "me": return { ...pub(me), online: true, phone: me.phone, rubies: me.rubies, frozen: me.frozen, premium_until: me.premium_until, name_color: me.name_color, profile_bg: me.profile_bg, frame: me.frame, pm_premium: me.pm_premium, clan_id: me.clan_id };
+    case "me": return { ...pub(me), online: true, phone: me.phone, rubies: me.rubies, frozen: me.frozen, premium_until: me.premium_until, name_color: me.name_color, profile_bg: me.profile_bg, frame: me.frame, pm_premium: me.pm_premium, clan_id: me.clan_id, name_font: me.name_font, emoji: me.emoji, banner: me.banner, invisible: me.invisible };
     case "chats": return { chats: await chatList(env, me.id) };
     case "messages": {
       const c = await member(env, id, me.id);
@@ -449,12 +457,12 @@ async function api(env, path, b, req) {
         if (!/^data:image\/(jpeg|gif);base64,[A-Za-z0-9+/=]+$/.test(avatar) || avatar.length > (gif ? 200000 : 40000)) throw new Err(gif ? "Гифка больше 140 КБ" : "Плохая картинка");
       }
       if (username && await one(env, "SELECT id FROM users WHERE username=? AND id!=?", username, me.id)) throw new Err("Юзернейм занят");
-      await run(env, "UPDATE users SET name=?,username=?,bio=?,place=?,avatar=? WHERE id=?", name, username, str(b.bio, 140), str(b.place, 50), avatar, me.id);
+      await run(env, "UPDATE users SET name=?,username=?,bio=?,place=?,avatar=? WHERE id=?", name, username, str(b.bio, isPremium(me) ? 300 : 140), str(b.place, 50), avatar, me.id);
       return { ok: true };
     }
     case "feed": {
       const tag = str(b.tag, 30).replace(/[%_#]/g, "");
-      return { posts: await all(env, "SELECT p.id,p.text,p.created,p.user_id,u.name,u.avatar,u.verified,(SELECT COUNT(*) FROM likes WHERE post_id=p.id) likes,EXISTS(SELECT 1 FROM likes WHERE post_id=p.id AND user_id=?1) liked,EXISTS(SELECT 1 FROM follows WHERE user_id=?1 AND target=p.user_id) following FROM posts p JOIN users u ON u.id=p.user_id WHERE u.banned=0 AND (?2=0 OR p.user_id IN (SELECT target FROM follows WHERE user_id=?1)) AND (?3='' OR p.text LIKE '%#'||?3||'%') ORDER BY p.id DESC LIMIT 50", me.id, b.following ? 1 : 0, tag) };
+      return { posts: await all(env, "SELECT p.id,p.text,p.created,p.user_id,u.name,u.avatar,u.verified,(SELECT COUNT(*) FROM likes WHERE post_id=p.id) likes,(SELECT COUNT(*) FROM comments WHERE post_id=p.id) comments,(SELECT COALESCE(SUM(amount),0) FROM donations WHERE post_id=p.id AND comment_id=0) stars,EXISTS(SELECT 1 FROM likes WHERE post_id=p.id AND user_id=?1) liked,EXISTS(SELECT 1 FROM follows WHERE user_id=?1 AND target=p.user_id) following FROM posts p JOIN users u ON u.id=p.user_id WHERE u.banned=0 AND (?2=0 OR p.user_id IN (SELECT target FROM follows WHERE user_id=?1)) AND (?3='' OR p.text LIKE '%#'||?3||'%') ORDER BY p.id DESC LIMIT 50", me.id, b.following ? 1 : 0, tag) };
     }
     case "follow": {
       const r = await run(env, "DELETE FROM follows WHERE user_id=? AND target=?", me.id, id);
@@ -465,7 +473,7 @@ async function api(env, path, b, req) {
       await run(env, "DELETE FROM sessions WHERE user_id=?", me.id);
       return { ok: true };
     case "post": {
-      const text = str(b.text, 1000);
+      const text = str(b.text, isPremium(me) ? 3000 : 1000);
       if (!text) throw new Err("Пустой пост");
       await limit(env, "pp:" + me.id, 1, isPremium(me) ? 15000 : 30000);
       const day = await one(env, "SELECT COUNT(*) n FROM posts WHERE user_id=? AND created>?", me.id, now() - 864e5);
@@ -478,10 +486,33 @@ async function api(env, path, b, req) {
       if (!r.meta.changes) await run(env, "INSERT OR IGNORE INTO likes(post_id,user_id) VALUES(?,?)", id, me.id);
       return { ok: true };
     }
+    case "comments": return { comments: await all(env, "SELECT * FROM (SELECT c.id,c.user_id,c.text,c.created,u.name,u.avatar,u.verified,(SELECT COALESCE(SUM(amount),0) FROM donations WHERE comment_id=c.id) stars FROM comments c JOIN users u ON u.id=c.user_id WHERE c.post_id=? AND u.banned=0 ORDER BY c.id DESC LIMIT 100) ORDER BY id", id) };
+    case "comment": {
+      const text = str(b.text, 500);
+      if (!text) throw new Err("Пустой комментарий");
+      if (!await one(env, "SELECT id FROM posts WHERE id=?", id)) throw new Err("Поста нет");
+      await limit(env, "cm:" + me.id, 10, 60000);
+      await run(env, "INSERT INTO comments(post_id,user_id,text,created) VALUES(?,?,?,?)", id, me.id, text, now());
+      return { ok: true };
+    }
+    case "donate": {
+      const amount = Number(b.amount), comment = Number(b.comment) || 0;
+      if (!Number.isInteger(amount) || amount < 1 || amount > 1000000) throw new Err("Сумма от 1 до 1000000");
+      const t = comment
+        ? await one(env, "SELECT c.user_id,c.post_id FROM comments c JOIN users u ON u.id=c.user_id WHERE c.id=? AND u.banned=0", comment)
+        : await one(env, "SELECT p.user_id,p.id post_id FROM posts p JOIN users u ON u.id=p.user_id WHERE p.id=? AND u.banned=0", id);
+      if (!t) throw new Err("Не найдено");
+      if (t.user_id === me.id) throw new Err("Себе донатить нельзя");
+      await limit(env, "dn:" + me.id, 20, 60000);
+      // списание и зачисление делает триггер одной операцией
+      await run(env, "INSERT INTO donations(from_id,to_id,post_id,comment_id,amount,created) VALUES(?,?,?,?,?,?)", me.id, t.user_id, t.post_id, comment, amount, now());
+      await post(env, await addDm(env, 1, t.user_id), 1, me.name + " задонатил тебе " + amount + " Stars за " + (comment ? "комментарий" : "пост"));
+      return { ok: true };
+    }
     case "deco": {
-      const rows = await all(env, "SELECT u.id,u.premium_until,u.name_color,u.frame,c.tag,c.emblem,c.color FROM users u LEFT JOIN clans c ON c.id=u.clan_id WHERE u.premium_until>? OR u.frame>0 OR u.clan_id>0 LIMIT 2000", now());
+      const rows = await all(env, "SELECT u.id,u.premium_until,u.name_color,u.name_font,u.emoji,u.frame,c.tag,c.emblem,c.color FROM users u LEFT JOIN clans c ON c.id=u.clan_id WHERE u.premium_until>? OR u.frame>0 OR u.clan_id>0 LIMIT 2000", now());
       const d = {};
-      for (const r of rows) d[r.id] = { star: r.premium_until > now(), name: r.premium_until > now() ? r.name_color : "", frame: r.frame, tag: r.tag, emblem: r.emblem, color: r.color };
+      for (const r of rows) d[r.id] = { star: r.premium_until > now(), name: r.premium_until > now() ? r.name_color : "", font: r.premium_until > now() ? r.name_font : "", emoji: r.premium_until > now() ? r.emoji : "", frame: r.frame, tag: r.tag, emblem: r.emblem, color: r.color };
       return { deco: d };
     }
     case "topup": {
@@ -519,7 +550,7 @@ async function api(env, path, b, req) {
       if (!it) throw new Err("Это не твой подарок");
       if (price === 0) { await run(env, "UPDATE items SET sale_price=0 WHERE id=? AND user_id=?", id, me.id); return { ok: true }; }
       if (!it.variant_id) throw new Err("Сначала улучши подарок");
-      if (!(price >= it.min_price && price <= 1000000000)) throw new Err("Минимальная цена: " + it.min_price + " 💎");
+      if (!(price >= it.min_price && price <= 1000000000)) throw new Err("Минимальная цена: " + it.min_price + " Stars");
       await run(env, "UPDATE items SET sale_price=? WHERE id=? AND user_id=?", price, id, me.id);
       return { ok: true };
     }
@@ -541,9 +572,16 @@ async function api(env, path, b, req) {
       return { ok: true };
     case "style": {
       if (!isPremium(me)) throw new Err("Это функция Premium");
-      const ok = v => ["", "gold", "rainbow", "pink", "blue"].includes(v);
-      const color = ok(b.name_color) ? b.name_color : me.name_color, bg = ok(b.profile_bg) ? b.profile_bg : me.profile_bg;
-      await run(env, "UPDATE users SET name_color=?, profile_bg=?, pm_premium=? WHERE id=?", color, bg, b.pm_premium === undefined ? me.pm_premium : (b.pm_premium ? 1 : 0), me.id);
+      const pick = (v, list, old) => list.includes(v) ? v : old;
+      const color = pick(b.name_color, NAME_COLORS, me.name_color), bg = pick(b.profile_bg, NAME_COLORS, me.profile_bg);
+      const font = pick(b.name_font, FONTS, me.name_font), emoji = pick(b.emoji, EMOJI, me.emoji);
+      const flag = (v, old) => v === undefined ? old : (v ? 1 : 0);
+      let banner = me.banner || "";
+      if (b.banner !== undefined) {
+        banner = String(b.banner);
+        if (banner && (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(banner) || banner.length > 90000)) throw new Err("Не получилось сохранить фото, выбери другое");
+      }
+      await run(env, "UPDATE users SET name_color=?, profile_bg=?, pm_premium=?, name_font=?, emoji=?, banner=?, invisible=? WHERE id=?", color, bg, flag(b.pm_premium, me.pm_premium), font, emoji, banner, flag(b.invisible, me.invisible), me.id);
       return { ok: true };
     }
     case "badge": {
@@ -564,7 +602,7 @@ async function api(env, path, b, req) {
       const u = await one(env, "SELECT * FROM users WHERE id=? AND banned=0", id);
       if (!u) throw new Err("Нет такого человека");
       if (id !== me.id) await run(env, "INSERT OR REPLACE INTO views(user_id,viewer,at) VALUES(?,?,?)", id, me.id, now());
-      return { user: { ...pub(u), profile_bg: isPremium(u) ? u.profile_bg : "", seen: isPremium(me) ? u.seen : 0 }, gifts: await gifts(env, id) };
+      return { user: { ...pub(u), profile_bg: isPremium(u) ? u.profile_bg : "", banner: isPremium(u) ? u.banner : "", seen: isPremium(me) && !(u.invisible && isPremium(u)) ? u.seen : 0 }, gifts: await gifts(env, id) };
     }
     case "viewers": {
       if (!isPremium(me)) throw new Err("Это функция Premium");
@@ -656,10 +694,10 @@ async function admin(env, path, b, req, ip) {
   else if (path === "freeze") await run(env, "UPDATE users SET frozen=1-frozen WHERE id=? AND id>1", id);
   else if (path === "rubies") {
     const n = Math.trunc(Number(b.amount));
-    if (!n || Math.abs(n) > 1000000000) throw new Err("Введи число рубинов (можно с минусом)");
+    if (!n || Math.abs(n) > 1000000000) throw new Err("Введи число Stars (можно с минусом)");
     const u = await one(env, "UPDATE users SET rubies=MAX(0,rubies+?) WHERE id=? AND id>1 RETURNING rubies", n, id);
     if (!u) throw new Err("Нет такого пользователя");
-    await post(env, await addDm(env, 1, id), 1, (n > 0 ? "Тебе начислено " + n : "Списано " + -n) + " 💎. Баланс: " + u.rubies);
+    await post(env, await addDm(env, 1, id), 1, (n > 0 ? "Тебе начислено " + n : "Списано " + -n) + " Stars. Баланс: " + u.rubies);
   } else if (path === "nft_create") {
     const title = str(b.title, 50), price = int(b.price, 0), supply = int(b.supply, 1), kind = b.kind === "frame" ? "frame" : "gift";
     if (!title) throw new Err("Нужно название");
@@ -691,12 +729,12 @@ async function admin(env, path, b, req, ip) {
 const CSS = `
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
-body{background:#000;color:#fff;font:16px Rubik,Roboto,sans-serif;padding:14px 12px 110px;max-width:600px;margin:auto}
+body{color:#fff;font:16px Rubik,Roboto,sans-serif;padding:14px 12px 110px;max-width:600px;margin:auto}
 svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 h1{font-size:32px;margin:14px 6px}h2{font-size:21px;margin:22px 4px 10px}.mid{text-align:center}.mute{color:#8e8e93}.small{font-size:13px}
 input,textarea{width:100%;background:#111;color:#fff;border:1px solid #2a2a2c;border-radius:16px;padding:14px;font:inherit;margin:5px 0;outline:0}
 button{background:#151517;color:#fff;border:1px solid #2c2c2e;border-radius:30px;padding:10px 18px;font:inherit;display:inline-flex;align-items:center;justify-content:center;gap:8px}
-.main{background:#1a73e8;border:0;width:100%;padding:15px;margin-top:10px}.green{background:#1c8a4b}.gray{background:#3a3a3c}
+.main{background:var(--accent,#1a73e8);border:0;width:100%;padding:15px;margin-top:10px}.green{background:#1c8a4b}.gray{background:#3a3a3c}
 .round{width:46px;height:46px;padding:0;border-radius:50%}
 .row{display:flex;gap:13px;align-items:center;padding:10px 4px;border-bottom:1px solid #151515;min-height:72px}
 .grow{flex:1;min-width:0}.cut{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -720,13 +758,13 @@ button{background:#151517;color:#fff;border:1px solid #2c2c2e;border-radius:30px
 .form label{display:block;padding:10px 18px;border-bottom:1px solid #222;color:#777;font-size:13px}.form label:last-child{border:0}
 .form input,.form textarea{background:none;border:0;padding:3px 0;margin:0;font-size:17px;resize:none}
 .two{display:flex;gap:10px;margin-top:22px}.two button{flex:1;padding:16px}
-.top{display:flex;gap:10px;align-items:center;justify-content:space-between;position:sticky;top:0;background:#000;padding:6px 0 10px;z-index:2}
+.top{display:flex;gap:10px;align-items:center;justify-content:space-between;position:sticky;top:0;padding:6px 0 10px;z-index:2}.top h2{text-shadow:0 1px 8px #000}
 .title{display:flex;flex-direction:column;align-items:center}.title div{display:flex;gap:8px;align-items:center;font-size:21px;font-weight:600}.title .pill{margin-top:3px;font-size:12px;padding:2px 12px}
 .menu{position:fixed;top:72px;right:20px;width:270px;background:rgba(18,18,20,.96);border:1px solid #444;border-radius:28px;z-index:5;overflow:hidden}
 .menu button{width:100%;justify-content:space-between;background:none;border:0;border-bottom:1px solid #2a2a2c;border-radius:0;padding:17px 22px}
 .msg{max-width:80%;width:fit-content;background:#1c1c1e;border-radius:18px;padding:8px 12px;margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}
-.msg.my{background:#1a5fd0;margin-left:auto}
-.send{position:fixed;left:0;right:0;bottom:0;max-width:600px;margin:auto;display:flex;gap:8px;padding:10px;background:#000;align-items:center}
+.msg.my{background:var(--bubble,#1a5fd0);margin-left:auto}
+.send{position:fixed;left:0;right:0;bottom:0;max-width:600px;margin:auto;display:flex;gap:8px;padding:10px;align-items:center}.send input{background:rgba(22,22,24,.92)}
 .g3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .gift{position:relative;overflow:hidden;background:#161616;border-radius:24px;padding:10px 8px 10px;text-align:center;min-width:0}
 .gift img{width:100%;aspect-ratio:1;object-fit:contain;display:block}
@@ -734,7 +772,7 @@ button{background:#151517;color:#fff;border:1px solid #2c2c2e;border-radius:30px
 .off{opacity:.45}
 .ribbon{position:absolute;top:15px;right:-34px;width:124px;transform:rotate(45deg);background:rgba(0,0,0,.45);font-size:10px;font-weight:700;padding:3px 0;text-align:center}
 .ribbon.sale{background:#1c8a4b}
-.ruby{white-space:nowrap;background:#2a0f12;border-color:#6d2a30;color:#ffb4b4}
+.ruby{white-space:nowrap;background:#2a2008;border-color:#6d5410;color:#ffd66b}
 .shade{position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(14px);z-index:10;display:flex;align-items:center;justify-content:center;padding:18px}
 .modal{position:relative;width:100%;max-width:420px;max-height:90vh;overflow:auto;background:#141416;border:1px solid #2a2a2c;border-radius:32px;padding:26px 18px;text-align:center}
 .modal img.pic{width:170px;height:170px;object-fit:contain;margin:auto;display:block}
@@ -742,14 +780,23 @@ button{background:#151517;color:#fff;border:1px solid #2c2c2e;border-radius:30px
 .stage{border-radius:24px;padding:18px;margin-bottom:10px;position:relative;overflow:hidden}
 .wrap{position:relative;display:flex;flex:none}.wrap .fr{position:absolute;inset:-12%;width:124%;height:124%;pointer-events:none}
 .big+.fr{top:12px}.wrap.bigw{width:124px;margin:24px auto 14px}.wrap.bigw .big{margin:0}.wrap.bigw .fr{top:-12%}
-.star{color:#ffc53d;margin-left:4px}.tag{font-size:11px;border-radius:8px;padding:1px 6px;margin-left:5px;vertical-align:middle}
+.star{display:inline-block;width:18px;height:18px;vertical-align:-3px;margin-left:4px;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2048%2048%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27a%27%20x1%3D%276%27%20y1%3D%2744%27%20x2%3D%2742%27%20y2%3D%274%27%20gradientUnits%3D%27userSpaceOnUse%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%232aa8ff%27/%3E%3Cstop%20offset%3D%27.52%27%20stop-color%3D%27%237c55f6%27/%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%23f257dc%27/%3E%3C/linearGradient%3E%3ClinearGradient%20id%3D%27b%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%270%27%20y2%3D%271%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%23fff%27%20stop-opacity%3D%27.75%27/%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%23fff%27%20stop-opacity%3D%27.05%27/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath%20d%3D%27M22%206C24.8%2017.2%2030.8%2023.2%2042%2026C30.8%2028.8%2024.8%2034.8%2022%2046C19.2%2034.8%2013.2%2028.8%202%2026C13.2%2023.2%2019.2%2017.2%2022%206Z%27%20fill%3D%27url%28%23a%29%27%20stroke%3D%27url%28%23a%29%27%20stroke-width%3D%273.5%27%20stroke-linejoin%3D%27round%27/%3E%3Cpath%20d%3D%27M22%208C23.5%2019%2028%2023.800%2040%2026L22%2026Z%27%20fill%3D%27url%28%23b%29%27%20opacity%3D%27.75%27/%3E%3Cpath%20d%3D%27M22%2044C20.500%2033%2016%2028.200%204%2026L22%2026Z%27%20fill%3D%27%231d0f66%27%20opacity%3D%27.22%27/%3E%3Cpath%20d%3D%27M22%2018.5C22.91%2023.14%2024.86%2025.09%2029.5%2026C24.86%2026.91%2022.91%2028.86%2022%2033.5C21.09%2028.86%2019.14%2026.91%2014.5%2026C19.14%2025.09%2021.09%2023.14%2022%2018.5Z%27%20fill%3D%27%23fff%27/%3E%3Cpath%20d%3D%27M39%200.5C39.91%206.14%2041.86%208.09%2047.5%209C41.86%209.91%2039.91%2011.86%2039%2017.5C38.09%2011.86%2036.14%209.91%2030.5%209C36.14%208.09%2038.09%206.14%2039%200.5Z%27%20fill%3D%27url%28%23a%29%27%20stroke%3D%27url%28%23a%29%27%20stroke-width%3D%271%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E") center/contain no-repeat}.emo{margin-left:4px}.tag{font-size:11px;border-radius:8px;padding:1px 6px;margin-left:5px;vertical-align:middle}
 .n-gold{color:#ffc53d}.n-pink{color:#ff6fb5}.n-blue{color:#5aa9ff}
 .n-rainbow{background:linear-gradient(90deg,#ff5f6d,#ffc371,#47e891,#4facfe,#c86dd7);-webkit-background-clip:text;background-clip:text;color:transparent}
 .bg-gold{background:linear-gradient(#8a6a12,#000)}.bg-rainbow{background:linear-gradient(135deg,#402fb5,#8e2fc9,#c73a8a,#000)}.bg-pink{background:linear-gradient(#8f2156,#000)}.bg-blue{background:linear-gradient(#17468f,#000)}
 .head{border-radius:28px;padding:8px 0 14px}
-.hero{background:linear-gradient(135deg,#402fb5,#8e2fc9 45%,#d9487a);border-radius:30px;padding:24px 18px;text-align:center}.hero b.s{font-size:54px;display:block}
+.hero{background:linear-gradient(135deg,#402fb5,#8e2fc9 45%,#d9487a);border-radius:30px;padding:24px 18px;text-align:center}.hero b.s{display:block;width:110px;height:110px;margin:0 auto 6px;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2048%2048%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27a%27%20x1%3D%276%27%20y1%3D%2744%27%20x2%3D%2742%27%20y2%3D%274%27%20gradientUnits%3D%27userSpaceOnUse%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%232aa8ff%27/%3E%3Cstop%20offset%3D%27.52%27%20stop-color%3D%27%237c55f6%27/%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%23f257dc%27/%3E%3C/linearGradient%3E%3ClinearGradient%20id%3D%27b%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%270%27%20y2%3D%271%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%23fff%27%20stop-opacity%3D%27.75%27/%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%23fff%27%20stop-opacity%3D%27.05%27/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath%20d%3D%27M22%206C24.8%2017.2%2030.8%2023.2%2042%2026C30.8%2028.8%2024.8%2034.8%2022%2046C19.2%2034.8%2013.2%2028.8%202%2026C13.2%2023.2%2019.2%2017.2%2022%206Z%27%20fill%3D%27url%28%23a%29%27%20stroke%3D%27url%28%23a%29%27%20stroke-width%3D%273.5%27%20stroke-linejoin%3D%27round%27/%3E%3Cpath%20d%3D%27M22%208C23.5%2019%2028%2023.800%2040%2026L22%2026Z%27%20fill%3D%27url%28%23b%29%27%20opacity%3D%27.75%27/%3E%3Cpath%20d%3D%27M22%2044C20.500%2033%2016%2028.200%204%2026L22%2026Z%27%20fill%3D%27%231d0f66%27%20opacity%3D%27.22%27/%3E%3Cpath%20d%3D%27M22%2018.5C22.91%2023.14%2024.86%2025.09%2029.5%2026C24.86%2026.91%2022.91%2028.86%2022%2033.5C21.09%2028.86%2019.14%2026.91%2014.5%2026C19.14%2025.09%2021.09%2023.14%2022%2018.5Z%27%20fill%3D%27%23fff%27/%3E%3Cpath%20d%3D%27M39%200.5C39.91%206.14%2041.86%208.09%2047.5%209C41.86%209.91%2039.91%2011.86%2039%2017.5C38.09%2011.86%2036.14%209.91%2030.5%209C36.14%208.09%2038.09%206.14%2039%200.5Z%27%20fill%3D%27url%28%23a%29%27%20stroke%3D%27url%28%23a%29%27%20stroke-width%3D%271%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E") center/contain no-repeat;filter:drop-shadow(0 0 2px #fff) drop-shadow(0 6px 18px rgba(0,0,0,.35))}
 .shield{display:inline-flex;width:74px;height:84px;align-items:center;justify-content:center;font-size:34px;margin:6px;border-radius:14px 14px 40px 40px;background:#222;border:4px solid}
 .pick{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.pick button.on{border-color:#fff}
+.coin{display:inline-block;width:1.25em;height:1.25em;vertical-align:-.24em;flex:none;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2048%2048%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27r%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%271%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%23ffe259%27/%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%23f27d0c%27/%3E%3C/linearGradient%3E%3ClinearGradient%20id%3D%27f%27%20x1%3D%271%27%20y1%3D%271%27%20x2%3D%270%27%20y2%3D%270%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%23ffd93b%27/%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%23f7970f%27/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle%20cx%3D%2724%27%20cy%3D%2724%27%20r%3D%2723%27%20fill%3D%27url%28%23r%29%27/%3E%3Ccircle%20cx%3D%2724%27%20cy%3D%2724%27%20r%3D%2717.5%27%20fill%3D%27url%28%23f%29%27/%3E%3Cpath%20d%3D%27M24%2011.399999999999999C25.89%2019.459999999999997%2029.94%2023.509999999999998%2038%2025.4C29.94%2027.29%2025.89%2031.34%2024%2039.4C22.11%2031.34%2018.06%2027.29%2010%2025.4C18.06%2023.509999999999998%2022.11%2019.459999999999997%2024%2011.399999999999999Z%27%20fill%3D%27%23b45a00%27%20opacity%3D%27.35%27/%3E%3Cpath%20d%3D%27M24%2010C25.89%2018.06%2029.94%2022.11%2038%2024C29.94%2025.89%2025.89%2029.94%2024%2038C22.11%2029.94%2018.06%2025.89%2010%2024C18.06%2022.11%2022.11%2018.06%2024%2010Z%27%20fill%3D%27%23fff8d0%27%20stroke%3D%27%23fff8d0%27%20stroke-width%3D%271.6%27%20stroke-linejoin%3D%27round%27/%3E%3Cpath%20d%3D%27M7%2020A18%2018%200%200%201%2020%206.500%27%20fill%3D%27none%27%20stroke%3D%27%23fff%27%20stroke-width%3D%272.6%27%20stroke-linecap%3D%27round%27%20opacity%3D%27.75%27/%3E%3C/svg%3E") center/contain no-repeat}.coin.huge{display:block;width:76px;height:76px;margin:0 auto}
+#wall{position:fixed;inset:0;z-index:-1;background-position:center;background-size:cover;pointer-events:none}
+.f-mine{font-family:"Press Start 2P",monospace;font-size:.74em}.f-pixel{font-family:"Pixelify Sans",sans-serif}.f-round{font-family:Comfortaa,sans-serif}.f-script{font-family:Lobster,cursive}.f-hand{font-family:Caveat,cursive;font-size:1.25em}.f-bold{font-family:"Russo One",sans-serif}.f-space{font-family:Unbounded,sans-serif;font-size:.9em}
+body.appf-mine{font-size:10px;line-height:1.7}body.appf-mine h1{font-size:18px}body.appf-mine h2{font-size:13px}body.appf-mine .small{font-size:8px}body.appf-mine nav button{font-size:7px}body.appf-hand{font-size:20px}body.appf-space{font-size:14px}
+.n-green{color:#47e891}.n-red{color:#ff5a61}.n-violet{color:#a78bfa}button.n-rainbow{-webkit-background-clip:border-box;background-clip:border-box;color:#fff}
+.bg-green{background:linear-gradient(#13713d,#000)}.bg-red{background:linear-gradient(#8c1f27,#000)}.bg-violet{background:linear-gradient(#4b258f,#000)}
+.head.photo{padding-bottom:22px;margin-bottom:6px}
+.don .coin{width:18px;height:18px}.clist{text-align:left;max-height:45vh;overflow:auto;margin:10px 0}.com{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid #242426}.com .ava{width:36px;height:36px;font-size:15px}.com .don{padding:4px 10px;font-size:13px}.ctext{white-space:pre-wrap;overflow-wrap:anywhere}.modal .compose input{margin:0}
+.acts{flex-wrap:wrap}
 html{background:#000;color-scheme:dark}
 body{-webkit-font-smoothing:antialiased;overflow-x:hidden}
 @keyframes push{from{transform:translateX(36px)}}@keyframes pop{from{transform:scale(.92)}}@keyframes fade{from{opacity:0}}@keyframes shine{50%{opacity:.4}}@keyframes shake{25%{transform:translateX(-9px)}75%{transform:translateX(9px)}}
@@ -787,7 +834,9 @@ border:1px solid rgba(255,255,255,.35);transition:transform .45s cubic-bezier(.3
 const APP = String.raw`
 var app=document.getElementById('app'),tab='chats',chat=null,last=0,timer=null,me=null,view=0;
 var T=localStorage.getItem('gg')||'';
-function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)put(e,text);return e}
+// знак \uE000 в наших подписях заменяется на значок Stars
+function put(e,text){e.textContent='';String(text).split('\uE000').forEach(function(x,i){if(i){var c=document.createElement('i');c.className='coin';c.setAttribute('aria-label','Stars');e.appendChild(c)}if(x)e.appendChild(document.createTextNode(x))});return e}
 function add(p){for(var i=1;i<arguments.length;i++)if(arguments[i])p.appendChild(arguments[i]);return p}
 function btn(text,fn,cls){var b=el('button',cls,text);b.onclick=function(){Promise.resolve(fn()).catch(fail)};return b}
 function field(ph,val,area){var i=el(area?'textarea':'input');i.placeholder=ph;i.value=val||'';return i}
@@ -806,7 +855,7 @@ function badge(who){var b=el('span','v');b.setAttribute('role','button');b.setAt
 function badgeInfo(who){return api('badge',who).then(function(d){var m=modal();
 var kind=d.kind=='channel'?'Подтверждённый канал':d.kind=='group'?'Подтверждённая группа':'Подтверждённый аккаунт';
 add(m.box,el('span','v big'),el('h2',null,d.title),d.username?el('div','mute','@'+d.username):null,el('p','vkind',kind),d.note?el('div','vnote',d.note):el('p','mute small','Личность подтверждена администрацией GrofGram'),d.at?el('p','mute small','Галочка выдана '+new Date(d.at).toLocaleDateString('ru')):null)})}
-function name(text,v,uid,cid){var s=el('div','cut'),d=deco[uid]||{},b=el('b',d.name?'n-'+d.name:'',text);add(s,b,v?badge(uid?{uid:uid}:cid?{chat:cid}:null):null,d.star?el('span','star','★'):null);if(d.tag){var t=el('span','tag',d.emblem+' '+d.tag);t.style.background=d.color;add(s,t)}return s}
+function name(text,v,uid,cid){var s=el('div','cut'),d=deco[uid]||{},b=el('b',(d.name?'n-'+d.name:'')+(d.font?' f-'+d.font:''),text);add(s,b,v?badge(uid?{uid:uid}:cid?{chat:cid}:null):null,d.emoji?el('span','emo',d.emoji):null,d.star?el('span','star'):null);if(d.tag){var t=el('span','tag',d.emblem+' '+d.tag);t.style.background=d.color;add(s,t)}return s}
 function framed(e,uid,big){var d=deco[uid];if(!d||!d.frame)return e;var w=add(el('div','wrap'+(big?' bigw':'')),e),f=el('img','fr');f.src='/nft/'+d.frame;return add(w,f)}
 function time(t){return new Date(t).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})}
 function clear(){view++;clearTimeout(timer);app.textContent='';window.scrollTo(0,0);app.className=''}
@@ -829,11 +878,11 @@ function hideNav(){if(bar)bar.hidden=true}
 function push(){app.className='push';var v=view;setTimeout(function(){if(v==view)app.className=''},400)}
 var cache={},toastEl=null;
 window.alert=function(text){if(toastEl)toastEl.remove();var t=toastEl=el('div','toast',String(text));document.body.appendChild(t);setTimeout(function(){t.remove()},2600)};
-function go(t){tab=t;chat=null;clear();({feed:feed,chats:chats,profile:profile,settings:settings})[t]();if(me.frozen)app.insertBefore(el('div','box mid','❄️ Аккаунт заморожен: писать и покупать нельзя'),app.firstChild);
+function go(t){tab=t;chat=null;clear();look();({feed:feed,chats:chats,profile:profile,settings:settings})[t]();if(me.frozen)app.insertBefore(el('div','box mid','❄️ Аккаунт заморожен: писать и покупать нельзя'),app.firstChild);
 Promise.all([api('me'),api('deco')]).then(function(d){me=d[0];deco=d[1].deco}).catch(function(){})}
 function screen(){clear();hideNav();push();var a=el('div','auth');add(app,a);return a}
 function logoImg(cls){var i=el('img','logo'+(cls?' '+cls:''));i.src=LOGO;i.alt='GrofGram';return i}
-function login(){var a=screen(),slides=el('div','slides'),dots=el('div','dots');
+function login(){me=null;look();var a=screen(),slides=el('div','slides'),dots=el('div','dots');
 [['GrofGram','Наш мессенджер. Чаты, группы и каналы.'],['Подарки и NFT','Дари, улучшай и продавай на маркете.'],['Кланы','Собирай своих: тег, герб и общий чат.']].forEach(function(x,i){add(slides,add(el('div'),logoImg(),el('h1',null,x[0]),el('p',null,x[1])));add(dots,el('i',i?'':'on'))});
 slides.onscroll=function(){var n=Math.round(slides.scrollLeft/slides.clientWidth);Array.prototype.forEach.call(dots.children,function(d,i){d.className=i==n?'on':''})};
 add(a,el('div','sp'),slides,dots,el('div','sp'),btn('Начать общение',phoneStep,'cta'))}
@@ -897,6 +946,17 @@ add(app,add(el('div','top'),ib('back',function(){go('chats')}),el('h2',null,'П�
 function create(type){clear();push();var t=field('Название'),u=field('Юзернейм (чтобы находили в поиске)');
 add(app,ib('back',function(){go('chats')}),el('h1',null,type=='channel'?'Новый канал':'Новая группа'),t,u,btn('Создать',function(){return api('create',{type:type,title:t.value,username:u.value}).then(function(){go('chats')})},'main'));nav()}
 var feedTab='all',tag='';
+function donate(target,who,done){var m=modal(),p=el('div','pick mid'),own=field('Своя сумма');own.type='number';
+function send(n){n=Number(n);if(!(n>0))return alert('Введи сумму');if(!confirm('Отправить '+n+' Stars — '+who+'?'))return;target.amount=n;return api('donate',target).then(function(){m.close();alert('Отправлено');return refresh().then(done)})}
+[10,50,100,500].forEach(function(n){add(p,btn('\uE000 '+n,function(){return send(n)}))});
+add(m.box,el('i','coin huge'),el('h2',null,'Донат для '+who),el('p','mute','У тебя '+me.rubies+' Stars'),p,own,btn('Отправить',function(){return send(own.value)},'main'))}
+function comments(post,done){var m=modal(),list=el('div','clist'),t=field('Комментарий');t.maxLength=500;
+function load(){return api('comments',{id:post.id}).then(function(d){list.textContent='';if(!d.comments.length)add(list,el('p','mute','Комментариев пока нет'));
+d.comments.forEach(function(c){var who=name(c.name,c.verified,c.user_id);who.onclick=function(){m.close();userView(c.user_id)};
+var give=add(btn('',function(){if(c.user_id==me.id)return alert('Тебе задонатили: '+c.stars+' Stars');donate({id:post.id,comment:c.id},c.name,load)},'don'),el('i','coin'),el('span',null,c.stars));
+add(list,add(el('div','com'),framed(ava(c),c.user_id),add(el('div','grow'),who,el('div','ctext',c.text)),give))})})}
+var send=ib('send',function(){var v=t.value.trim();if(!v)return;return api('comment',{id:post.id,text:v}).then(function(){t.value='';return load().then(done)})});
+add(m.box,el('h2',null,'Комментарии'),list,add(el('div','compose'),t,send));load().catch(fail)}
 function skeleton(){var b=el('div','box');['45%','30%','100%','75%'].forEach(function(w){var l=el('div','sk');l.style.width=w;add(b,l)});return b}
 function feed(){var tabs=el('div','tabs'),list=el('div');[['all','Лента'],['sub','Подписки'],['tags','Теги']].forEach(function(x){add(tabs,btn(x[1],function(){feedTab=x[0];tag='';go('feed')},feedTab==x[0]?'on':''))});
 var t=field('Что нового?','',true);var a=ava(me);a.classList.add('mini');
@@ -907,13 +967,13 @@ var posts=el('div');add(list,posts);nav();var v=view,key='feed'+feedTab+tag;
 function load(){api('feed',{following:feedTab=='sub',tag:tag}).then(function(d){cache[key]=d;draw(d)}).catch(fail)}
 function draw(d){if(v!=view)return;posts.textContent='';if(!d.posts.length)add(posts,el('p','mute mid','Постов пока нет'));
 d.posts.forEach(function(p){var count=p.likes,on=p.liked,num=el('span',null,count);var like=btn('',function(){return api('like',{id:p.id}).then(function(){on=!on;count+=on?1:-1;num.textContent=count;like.className=on?'liked':''})},on?'liked':'');add(like,icon('heart'),num);
-var acts=add(el('div','acts'),like,p.user_id!=me.id?btn(p.following?'Отписаться':'Подписаться',function(){return api('follow',{id:p.user_id}).then(load)}):null);
+var acts=add(el('div','acts'),like,add(btn('',function(){comments(p,load)},''),icon('nchat'),el('span',null,p.comments)),add(btn('',function(){if(p.user_id==me.id)return alert('Тебе задонатили: '+p.stars+' Stars');donate({id:p.id},p.name,load)},'don'),el('i','coin'),el('span',null,p.stars)),p.user_id!=me.id?btn(p.following?'Отписаться':'Подписаться',function(){return api('follow',{id:p.user_id}).then(load)}):null);
 var h=add(el('div','row'),framed(ava(p),p.user_id),add(el('div','grow'),name(p.name,p.verified,p.user_id),el('div','small mute',new Date(p.created).toLocaleString('ru'))));h.onclick=function(){userView(p.user_id)};add(posts,add(el('div','box'),h,el('p',null,p.text),acts))})}
 if(cache[key])draw(cache[key]);else add(posts,skeleton(),skeleton(),skeleton());
 load()}
 function profile(){var pen=ib('pen',edit);var head=add(el('div','top'),el('div'),pen);
 var copy=function(){if(me.username)navigator.clipboard.writeText('@'+me.username).then(function(){alert('Скопировано')})};
-add(app,add(el('div','head'+(prem()&&me.profile_bg?' bg-'+me.profile_bg:'')),head,framed(ava(me,true),me.id,true),add(el('div','mid'),name(me.name,me.verified,me.id),el('span','pill','в сети'))),
+add(app,add(banner(el('div','head'+(prem()&&me.profile_bg?' bg-'+me.profile_bg:'')),prem()&&me.banner),head,framed(ava(me,true),me.id,true),add(el('div','mid'),name(me.name,me.verified,me.id),el('span','pill','в сети'))),
 group(item('at','#1e88e5',me.username?'@'+me.username:'не задан','Имя пользователя',copy),item('info','#78858f',me.bio||'—','Описание'),item('hash','#7e4fd6',"ID: "+me.id,'Идентификатор'),item('user','#1c8a4b',me.phone,'Номер (виден только тебе)'),item('pin','#e08a00',me.place||'—','Место'),item('clock','#e0315a','На GrofGram с '+new Date(me.created).toLocaleDateString('ru',{day:'numeric',month:'short',year:'numeric'}))));var g=el('div');add(app,el('h2',null,'Мои подарки'),g);nav();var v=view;if(cache.gifts)giftGrid(g,cache.gifts,true);api('gifts').then(function(d){var same=JSON.stringify(cache.gifts)==JSON.stringify(d.gifts);cache.gifts=d.gifts;if(v==view&&!same)giftGrid(g,d.gifts,true)}).catch(fail)}
 function edit(){clear();push();var n=field('Имя',me.name),u=field('юзернейм',me.username),b=field('Пара слов о себе',me.bio,true),p=field('Город или страна',me.place),f=el('input'),avatar=me.avatar;f.type='file';f.accept='image/*';f.hidden=true;
 var pic=el('div','mid'),img0=ava(me,true);img0.onclick=function(){f.click()};
@@ -932,34 +992,34 @@ function tile3(g,label,fn){var t=el('div','gift');paint(t,g);add(t,picture(src(g
 function head(title,back,right){return add(el('div','top'),ib('back',back),el('h2',null,title),right||el('div'))}
 function refresh(){return Promise.all([api('me'),api('deco')]).then(function(d){me=d[0];deco=d[1].deco})}
 function giftGrid(box,list,own){box.textContent='';if(!list.length){add(box,el('p','mute','Пока нет подарков'));return}var g=el('div','g3');add(box,g);
-list.forEach(function(x){add(g,tile3(x,x.sale_price?x.sale_price+' 💎':(x.kind=='frame'?'Рамка':'#'+x.serial),function(){giftInfo(x,own)}))})}
+list.forEach(function(x){add(g,tile3(x,x.sale_price?x.sale_price+' \uE000':(x.kind=='frame'?'Рамка':'#'+x.serial),function(){giftInfo(x,own)}))})}
 function giftInfo(x,own){var m=modal(),st=el('div','stage');paint(st,x);add(st,picture(src(x),'pic'));add(m.box,st,el('h2',null,x.title),el('div','mute',(x.variant?x.variant+' · ':'')+'#'+x.serial+' из '+x.supply));
 if(!own)return;
 function done(){m.close();return refresh().then(function(){go('profile')})}
 if(x.kind=='frame'){add(m.box,btn(me.frame==x.nft_id?'Снять рамку':'Надеть рамку',function(){return api('wear',{id:me.frame==x.nft_id?0:x.nft_id}).then(done)},'main green'));return}
-if(!x.variant_id){if(x.can)add(m.box,btn('Улучшить за '+x.upgrade_price+' 💎',function(){return api('upgrade',{id:x.id}).then(function(){return api('gifts')}).then(function(d){m.close();return refresh().then(function(){var n=d.gifts.filter(function(y){return y.id==x.id})[0];go('profile');setTimeout(function(){giftInfo(n,true)},700)})})},'main green'));else add(m.box,el('p','mute','Улучшения пока не добавлены'));return}
-if(x.sale_price)add(m.box,btn('Снять с продажи ('+x.sale_price+' 💎)',function(){return api('sell',{id:x.id,price:0}).then(done)},'main gray'));
-else{var p=field('Цена, минимум '+x.min_price+' 💎');p.type='number';add(m.box,p,btn('Выставить на маркет',function(){return api('sell',{id:x.id,price:Number(p.value)||-1}).then(done)},'main green'))}}
+if(!x.variant_id){if(x.can)add(m.box,btn('Улучшить за '+x.upgrade_price+' \uE000',function(){return api('upgrade',{id:x.id}).then(function(){return api('gifts')}).then(function(d){m.close();return refresh().then(function(){var n=d.gifts.filter(function(y){return y.id==x.id})[0];go('profile');setTimeout(function(){giftInfo(n,true)},700)})})},'main green'));else add(m.box,el('p','mute','Улучшения пока не добавлены'));return}
+if(x.sale_price)add(m.box,btn('Снять с продажи ('+x.sale_price+' \uE000)',function(){return api('sell',{id:x.id,price:0}).then(done)},'main gray'));
+else{var p=field('Цена, минимум '+x.min_price+' Stars');p.type='number';add(m.box,p,btn('Выставить на маркет',function(){return api('sell',{id:x.id,price:Number(p.value)||-1}).then(done)},'main green'))}}
 function pickUser(done){var m=modal(),i=field('Имя или @юзернейм'),list=el('div'),n=0;add(m.box,el('h2',null,'Кому подарить?'),i,list);i.oninput=function(){var k=++n;api('search',{q:i.value}).then(function(d){if(k!=n)return;list.textContent='';d.users.filter(function(u){return u.id!=me.id&&u.id>1}).forEach(function(u){u.uid=u.id;add(list,row(u,u.name,u.username?'@'+u.username:'',function(){m.close();return done(u)}))})}).catch(fail)};i.focus()}
 var shopTab='gift';
-function shop(){clear();push();var v=view,box=el('div'),bal=btn('💎 '+me.rubies,function(){},'ruby');
+function shop(){clear();push();var v=view,box=el('div'),bal=btn('\uE000 '+me.rubies,function(){},'ruby');
 var top=add(el('div','top'),ib('back',function(){go('settings')}),el('h2',null,'Магазин'),btn('Пополнить',function(){return api('topup').then(function(d){location.href=d.url})}),bal);
 var tabs=el('div','tabs');[['gift','Подарки'],['frame','Рамки']].forEach(function(t){add(tabs,btn(t[1],function(){shopTab=t[0];shop()},shopTab==t[0]?'on':''))});add(app,top,tabs,box);nav();
-api('shop').then(function(d){if(v!=view)return;me.rubies=d.rubies;bal.textContent='💎 '+d.rubies;var list=d.nfts.filter(function(n){return n.kind==shopTab});if(!list.length)add(box,el('p','mute mid','Пока пусто'));var g=el('div','g3');add(box,g);
-list.forEach(function(n){var left=n.supply-n.sold;var t=tile3({id:n.id},left?'💎 '+n.price:'Разошёлся',function(){if(left)shopItem(n)});if(!left)t.className+=' off';add(g,t)})}).catch(fail)}
-function shopItem(n){var m=modal(),lack=n.price-me.rubies;add(m.box,picture('/nft/'+n.id,'pic'),el('h1',null,n.title),el('div','price','💎 '+n.price),el('p','mute small','Осталось '+(n.supply-n.sold)+' из '+n.supply));
+api('shop').then(function(d){if(v!=view)return;me.rubies=d.rubies;put(bal,'\uE000 '+d.rubies);var list=d.nfts.filter(function(n){return n.kind==shopTab});if(!list.length)add(box,el('p','mute mid','Пока пусто'));var g=el('div','g3');add(box,g);
+list.forEach(function(n){var left=n.supply-n.sold;var t=tile3({id:n.id},left?'\uE000 '+n.price:'Разошёлся',function(){if(left)shopItem(n)});if(!left)t.className+=' off';add(g,t)})}).catch(fail)}
+function shopItem(n){var m=modal(),lack=n.price-me.rubies;add(m.box,picture('/nft/'+n.id,'pic'),el('h1',null,n.title),el('div','price','\uE000 '+n.price),el('p','mute small','Осталось '+(n.supply-n.sold)+' из '+n.supply));
 function ok(){m.close();alert('Готово 🎁');return refresh().then(shop)}
-var a=btn('Подарить человеку',function(){pickUser(function(u){if(confirm('Подарить «'+n.title+'» — '+u.name+' за '+n.price+' 💎?'))return api('buy',{id:n.id,to:u.id}).then(ok)})},'main green');
+var a=btn('Подарить человеку',function(){pickUser(function(u){if(confirm('Подарить «'+n.title+'» — '+u.name+' за '+n.price+' Stars?'))return api('buy',{id:n.id,to:u.id}).then(ok)})},'main green');
 var b=btn(n.kind=='frame'?'Купить себе':'Подарить себе',function(){return api('buy',{id:n.id}).then(ok)},'main gray');
-add(m.box,a,b);if(lack>0){a.disabled=b.disabled=true;a.className+=' off';b.className+=' off';add(m.box,el('p','mute','Не хватает '+lack+' рубинов'))}}
-function market(){clear();push();var v=view,box=el('div'),bal=btn('💎 '+me.rubies,function(){},'ruby');add(app,head('Маркет',function(){go('settings')},bal),box);nav();
-api('market').then(function(d){if(v!=view)return;me.rubies=d.rubies;bal.textContent='💎 '+d.rubies;if(!d.gifts.length){add(box,el('p','mute mid','На маркете пока пусто. Улучши подарок в профиле и выставь его.'));return}var g=el('div','g3');add(box,g);
-d.gifts.forEach(function(x){add(g,tile3(x,'💎 '+x.sale_price,function(){var m=modal(),st=el('div','stage');paint(st,x);add(st,picture(src(x),'pic'));add(m.box,st,el('h2',null,x.title),el('div','mute',x.variant+' · #'+x.serial+' · продаёт '+x.owner));
+add(m.box,a,b);if(lack>0){a.disabled=b.disabled=true;a.className+=' off';b.className+=' off';add(m.box,el('p','mute','Не хватает '+lack+' Stars'))}}
+function market(){clear();push();var v=view,box=el('div'),bal=btn('\uE000 '+me.rubies,function(){},'ruby');add(app,head('Маркет',function(){go('settings')},bal),box);nav();
+api('market').then(function(d){if(v!=view)return;me.rubies=d.rubies;put(bal,'\uE000 '+d.rubies);if(!d.gifts.length){add(box,el('p','mute mid','На маркете пока пусто. Улучши подарок в профиле и выставь его.'));return}var g=el('div','g3');add(box,g);
+d.gifts.forEach(function(x){add(g,tile3(x,'\uE000 '+x.sale_price,function(){var m=modal(),st=el('div','stage');paint(st,x);add(st,picture(src(x),'pic'));add(m.box,st,el('h2',null,x.title),el('div','mute',x.variant+' · #'+x.serial+' · продаёт '+x.owner));
 if(x.user_id==me.id)add(m.box,btn('Снять с продажи',function(){return api('sell',{id:x.id,price:0}).then(function(){m.close();market()})},'main gray'));
-else add(m.box,btn('Купить за '+x.sale_price+' 💎',function(){if(confirm('Купить за '+x.sale_price+' 💎?'))return api('mbuy',{id:x.id,price:x.sale_price}).then(function(){m.close();alert('Твоё 🎉');market()})},'main green'))}))})}).catch(fail)}
+else add(m.box,btn('Купить за '+x.sale_price+' \uE000',function(){if(confirm('Купить за '+x.sale_price+' Stars?'))return api('mbuy',{id:x.id,price:x.sale_price}).then(function(){m.close();alert('Твоё 🎉');market()})},'main green'))}))})}).catch(fail)}
 function userView(id){if(id==me.id)return go('profile');clear();push();var v=view;add(app,ib('back',function(){go('chats')}));
 api('user',{id:id}).then(function(d){if(v!=view)return;var u=d.user;var g=el('div');
-add(app,add(el('div','head'+(u.profile_bg?' bg-'+u.profile_bg:'')),framed(ava(u,true),u.id,true),add(el('div','mid'),name(u.name,u.verified,u.id),el('span','pill',u.online?'в сети':(u.seen?'был(а) '+new Date(u.seen).toLocaleString('ru'):'не в сети')))),
+add(app,add(banner(el('div','head'+(u.profile_bg?' bg-'+u.profile_bg:'')),u.banner),framed(ava(u,true),u.id,true),add(el('div','mid'),name(u.name,u.verified,u.id),el('span','pill',u.online?'в сети':(u.seen?'был(а) '+new Date(u.seen).toLocaleString('ru'):'не в сети')))),
 group(item('at','#1e88e5',u.username?'@'+u.username:'не задан','Имя пользователя'),item('info','#78858f',u.bio||'—','Описание')),
 btn('Написать',function(){return api('open_dm',{id:u.id}).then(function(r){open({id:r.id,type:'dm',title:u.name,username:u.username,verified:u.verified,peer:u.id})})},'main'),el('h2',null,'Подарки'),g);giftGrid(g,d.gifts,false)}).catch(fail)}
 var EMB=['👑','💀','⚡','🔥','🐺','🛡'],COL=['#8e44ec','#e5484d','#2b7fff','#1c8a4b','#f59300'];
@@ -968,30 +1028,65 @@ function line(c,list){var s=el('div','shield',c.emblem);s.style.borderColor=c.co
 var r=add(el('div','item'),s,add(el('div','grow'),el('b',null,c.name+' ['+c.tag+']'),el('div','small mute',c.members+' / 200 участников')),me.clan_id?null:btn('Вступить',function(){return api('clan_join',{id:c.id}).then(refresh).then(clans)}));add(list,r)}
 api('clans').then(function(d){if(v!=view)return;
 if(d.mine){var c=d.mine,s=el('div','shield',c.emblem);s.style.borderColor=c.color;add(box,add(el('div','box mid'),s,el('h2',null,c.name+' ['+c.tag+']'),el('div','mute',c.members+' / 200'),btn('Чат клана',function(){open({id:c.chat_id,type:'group',title:'Клан '+c.name})},'main green'),c.owner==me.id?null:btn('Выйти из клана',function(){if(confirm('Выйти из клана?'))return api('clan_leave').then(refresh).then(clans)},'main gray')))}
-else{var em=el('div');[['👑','#8e44ec'],['💀','#e5484d'],['⚡','#2b7fff']].forEach(function(x){var s=el('div','shield',x[0]);s.style.borderColor=x[1];add(em,s)});add(box,add(el('div','box mid'),em,el('h2',null,'Создай свой клан'),el('p','mute','Тег и герб у ника, до 200 участников, свой чат и место в рейтинге.'),btn('Создать за 2 000 💎',clanNew,'main green')))}
+else{var em=el('div');[['👑','#8e44ec'],['💀','#e5484d'],['⚡','#2b7fff']].forEach(function(x){var s=el('div','shield',x[0]);s.style.borderColor=x[1];add(em,s)});add(box,add(el('div','box mid'),em,el('h2',null,'Создай свой клан'),el('p','mute','Тег и герб у ника, до 200 участников, свой чат и место в рейтинге.'),btn('Создать за 2 000 \uE000',clanNew,'main green')))}
 var q=field('Найти клан'),list=el('div','group');add(box,el('h2',null,'Рейтинг кланов'),q,list);
 function fill(top){list.textContent='';if(!top.length)add(list,el('div','item mute','Кланов пока нет'));top.forEach(function(c){line(c,list)})}fill(d.top);
 q.oninput=function(){api('clans',{q:q.value}).then(function(r){fill(r.top)}).catch(fail)}}).catch(fail)}
 function clanNew(){var m=modal(),n=field('Название клана'),t=field('Тег (2-5 букв)'),emblem=EMB[0],color=COL[0];t.maxLength=5;
 function pick(list,set,paintIt){var p=el('div','pick');list.forEach(function(x,i){var b=btn(paintIt?' ':x,function(){set(x);p.querySelectorAll('button').forEach(function(y){y.className=''});b.className='on'},i?'':'on');if(paintIt)b.style.background=x;add(p,b)});return p}
-add(m.box,el('h2',null,'Новый клан'),n,t,pick(EMB,function(x){emblem=x}),pick(COL,function(x){color=x},true),btn('Создать за 2 000 💎',function(){return api('clan_create',{name:n.value,tag:t.value,emblem:emblem,color:color}).then(function(){m.close();return refresh().then(clans)})},'main green'))}
+add(m.box,el('h2',null,'Новый клан'),n,t,pick(EMB,function(x){emblem=x}),pick(COL,function(x){color=x},true),btn('Создать за 2 000 \uE000',function(){return api('clan_create',{name:n.value,tag:t.value,emblem:emblem,color:color}).then(function(){m.close();return refresh().then(clans)})},'main green'))}
+function banner(e,img){if(img){e.style.background='linear-gradient(rgba(0,0,0,.15),rgba(0,0,0,.65)),url("'+img+'") center/cover';e.className+=' photo'}return e}
+function saved_(k){try{return localStorage.getItem('gg_'+k)||''}catch(e){return ''}}
+function keep(k,v){try{if(v)localStorage.setItem('gg_'+k,v);else localStorage.removeItem('gg_'+k);return true}catch(e){alert('Не хватает места в памяти телефона');return false}}
+var BUBBLE={'':'','violet':'#6d3ae0','green':'#1c8a4b','red':'#b8323a','orange':'#b96a00','pink':'#b83b7a'};
+var ACCENT={'':'','violet':'#7c4dff','green':'#1c8a4b','red':'#d33c45','orange':'#d98200','pink':'#d6488c'};
+var APPF={'':'Rubik,Roboto,sans-serif',mine:'"Press Start 2P",monospace',pixel:'"Pixelify Sans",sans-serif',round:'Comfortaa,sans-serif',script:'Lobster,cursive',hand:'Caveat,cursive',bold:'"Russo One",sans-serif',space:'Unbounded,sans-serif'};
+var FNAMES=[['','Обычный'],['mine','Майнкрафт'],['pixel','Пиксели'],['round','Круглый'],['script','Лобстер'],['hand','От руки'],['bold','Жирный'],['space','Космос']];
+// оформление только для этого телефона: фон, шрифт и цвета
+function look(){var on=me&&prem(),w=document.getElementById('wall');if(!w){w=el('div');w.id='wall';document.body.insertBefore(w,document.body.firstChild)}
+var img=on?saved_('wall'):'';w.style.backgroundImage=img?'linear-gradient(rgba(0,0,0,.5),rgba(0,0,0,.6)),url("'+img+'")':'';
+var f=on?saved_('font'):'';document.body.style.fontFamily=APPF[f]||APPF[''];document.body.className=f?'appf-'+f:'';
+var st=document.documentElement.style,b=on&&BUBBLE[saved_('bubble')],c=on&&ACCENT[saved_('accent')];st.setProperty('--bubble',b||'#1a5fd0');st.setProperty('--accent',c||'#1a73e8')}
+function pickPhoto(side,max,done){var i=el('input');i.type='file';i.accept='image/*';
+i.onchange=function(){if(!i.files[0])return;var img=new Image();img.onload=function(){var k=Math.min(1,side/Math.max(img.width,img.height)),c=document.createElement('canvas'),data='',q=.85;
+for(var n=0;n<12;n++){c.width=Math.max(1,Math.round(img.width*k));c.height=Math.max(1,Math.round(img.height*k));c.getContext('2d').drawImage(img,0,0,c.width,c.height);data=c.toDataURL('image/jpeg',q);if(data.length<=max)break;if(q>.55)q-=.1;else k*=.8}
+Promise.resolve(done(data)).catch(fail)};img.onerror=function(){alert('Это не похоже на фото')};img.src=URL.createObjectURL(i.files[0])};i.click()}
+function style(body){return api('style',body).then(refresh).then(function(){alert('Готово')})}
+function choose(title,list,now,done,cls){var m=modal(),p=el('div','pick mid');add(m.box,el('h2',null,title),p);list.forEach(function(x){add(p,btn(x[1],function(){m.close();return done(x[0])},(cls?cls+x[0]:'')+(now==x[0]?' on':'')))})}
+var COLORS=[['','Обычный'],['gold','Золото'],['rainbow','Перелив'],['pink','Розовый'],['blue','Синий'],['green','Зелёный'],['red','Красный'],['violet','Фиолет']];
+var LOCAL=[['','Обычный'],['violet','Фиолетовый'],['green','Зелёный'],['red','Красный'],['orange','Оранжевый'],['pink','Розовый']];
+var EMOS=['','🔥','👑','💀','⚡','❤️','😎','🐺','🎮','🚀','💜','🍀'].map(function(x){return [x,x||'Нет']});
+function photo(title,has,pick,clear){var m=modal();add(m.box,el('h2',null,title),btn('Выбрать фото',function(){m.close();pick()},'main'),has?btn('Убрать фото',function(){m.close();return clear()},'main gray'):null)}
 function premium(){clear();push();add(app,ib('back',function(){go('settings')}));
-var active=prem();add(app,add(el('div','hero'),el('b','s','★'),el('h1',null,'GrofGram Premium'),el('p',null,active?'Активен до '+new Date(me.premium_until).toLocaleDateString('ru'):'Заметный профиль и больше места'),el('div','price','500 💎 / 30 дней')));
-function styles(title,key){var m=modal(),p=el('div','pick');add(m.box,el('h2',null,title),p);[['','Обычный'],['gold','Золото'],['rainbow','Перелив'],['pink','Розовый'],['blue','Синий']].forEach(function(x){add(p,btn(x[1],function(){var body={};body[key]=x[0];return api('style',body).then(refresh).then(function(){m.close();alert('Готово')})},me[key]==x[0]?'on':''))})}
+var active=prem();add(app,add(el('div','hero'),el('b','s'),el('h1',null,'GrofGram Premium'),el('p',null,active?'Активен до '+new Date(me.premium_until).toLocaleDateString('ru'):'Сделай GrofGram своим'),el('div','price','500 \uE000 / 30 дней')));
 function need(fn){return function(){if(!prem())return alert('Сначала оформи Premium');return fn()}}
-add(app,group(item('heart','#e09a1b','Звезда подписчика','Рядом с именем везде'),
-item('pen','#e0457b','Своё имя','Цвет и перелив',need(function(){styles('Цвет имени','name_color')})),
-item('image','#8a55e8','Фон профиля','Перелив или золото',need(function(){styles('Фон профиля','profile_bg')})),
+function local(k,title,list,cls){return need(function(){choose(title,list,saved_(k),function(v){keep(k,v);look();premium()},cls)})}
+function server(key,title,list,cls){return need(function(){choose(title,list,me[key]||'',function(v){var body={};body[key]=v;return style(body).then(premium)},cls)})}
+add(app,el('h2',null,'Фон и шрифты'),group(
+item('image','#8a55e8','Фото на фоне приложения','Своя картинка за чатами и лентой',need(function(){photo('Фон приложения',saved_('wall'),function(){pickPhoto(1280,700000,function(d){if(keep('wall',d)){look();alert('Фон поставлен')}})},function(){keep('wall','');look()})})),
+item('image','#e0457b','Фото в профиле','Видно всем, кто открыл профиль',need(function(){photo('Фото в профиле',me.banner,function(){pickPhoto(720,90000,function(d){return style({banner:d}).then(premium)})},function(){return style({banner:''}).then(premium)})})),
+item('pen','#17a89a','Шрифт приложения','Майнкрафт, пиксели и другие',local('font','Шрифт приложения',FNAMES,'f-')),
+item('pen','#2f7de1','Шрифт имени','Его увидят все',server('name_font','Шрифт имени',FNAMES,'f-'))),
+el('h2',null,'Имя и профиль'),group(
+item('heart','#8a55e8','Значок Premium','Рядом с именем везде'),
+item('heart','#f59300','Эмодзи-статус','Значок возле имени',server('emoji','Эмодзи-статус',EMOS)),
+item('pen','#e0457b','Цвет имени','8 вариантов и перелив',server('name_color','Цвет имени',COLORS,'n-')),
+item('image','#8a55e8','Цвет профиля','Градиент вместо фото',server('profile_bg','Цвет профиля',COLORS,'bg-')),
 item('user','#17a89a','Живая аватарка','Гифка до 140 КБ',need(edit))),
-group(item('clock','#2f7de1','Время захода других','Видно в профиле человека'),
+el('h2',null,'Чаты'),group(
+item('send','#2f7de1','Цвет твоих сообщений','Свой цвет пузырей',local('bubble','Цвет сообщений',LOCAL)),
+item('mark','#a24bd0','Цвет кнопок','Цвет всего приложения',local('accent','Цвет кнопок',LOCAL))),
+el('h2',null,'Приватность'),group(
+item('lock','#0a84ff','Невидимка','Не видно, что ты в сети',need(function(){return style({invisible:!me.invisible}).then(premium)}),me.invisible&&active?'Вкл':'Выкл'),
+item('clock','#2f7de1','Время захода других','Видно в профиле человека'),
 item('search','#2aa85a','Кто смотрел профиль','Кто открывал твою страницу',need(function(){return api('viewers').then(function(d){var m=modal();add(m.box,el('h2',null,'Смотрели профиль'));if(!d.users.length)add(m.box,el('p','mute','Пока никто'));d.users.forEach(function(u){u.uid=u.id;add(m.box,row(u,u.name,u.username?'@'+u.username:'',function(){m.close();userView(u.id)}))})})})),
-item('lock','#e09a1b','Кто может писать',me.pm_premium&&active?'Только Premium':'Все',need(function(){return api('style',{pm_premium:!me.pm_premium}).then(refresh).then(premium)}))),
-group(item('horn','#2f7de1','Больше своего','5 каналов и 5 групп вместо 2'),item('send','#2aa85a','20 постов в день вместо 5','Пауза 15 с вместо 30')),
-btn((active?'Продлить':'Оформить')+' за 500 💎',function(){if(confirm('Списать 500 💎 за 30 дней?'))return api('premium').then(refresh).then(premium)},'main green'));nav()}
+item('lock','#e09a1b','Кто может писать','',need(function(){return style({pm_premium:!me.pm_premium}).then(premium)}),me.pm_premium&&active?'Только Premium':'Все')),
+el('h2',null,'Больше места'),group(item('horn','#2f7de1','5 каналов и 5 групп','Вместо 2'),item('send','#2aa85a','20 постов в день по 3000 знаков','Вместо 5 по 1000'),item('info','#78858f','Описание до 300 знаков','Вместо 140')),
+btn((active?'Продлить':'Оформить')+' за 500 \uE000',function(){if(confirm('Списать 500 Stars за 30 дней?'))return api('premium').then(refresh).then(function(){look();premium()})},'main green'));nav()}
 function settings(){var q=field('Поиск');var box=el('div');
 var who=add(el('div','item'),ava(me),add(el('div','grow'),name(me.name,me.verified,me.id),el('div','small mute',me.username?'@'+me.username:'')));who.onclick=function(){go('profile')};
 function out(){return api('logout').then(function(){T='';localStorage.removeItem('gg');cache={};login()})}
-add(box,group(item('bell','#e53935','Уведомления','',soon),item('mark','#a24bd0','Магазин','',shop),item('hash','#0a84ff','Маркет','',market),item('group','#5e5bd6','Кланы','',clans),item('heart','#e09a1b','GrofGram Premium','',premium),item('heart','#c62848','Рубины','',shop,String(me.rubies))),
+add(box,group(item('bell','#e53935','Уведомления','',soon),item('mark','#a24bd0','Магазин','',shop),item('hash','#0a84ff','Маркет','',market),item('group','#5e5bd6','Кланы','',clans),item('heart','#e09a1b','GrofGram Premium','',premium),item('heart','#c62848','Stars','',shop,String(me.rubies))),
 group(item('lock','#0a84ff','Конфиденциальность','',soon),item('devices','#f59300','Выйти со всех устройств','',function(){return api('logout_all').then(function(){T='';localStorage.removeItem('gg');cache={};login()})}),item('info','#0a84ff','Поддержка','',function(){go('chats')})),
 group(item('out','#b3261e','Выйти','',out)));
 q.oninput=function(){var s=q.value.toLowerCase();box.querySelectorAll('.item').forEach(function(x){x.hidden=x.textContent.toLowerCase().indexOf(s)<0})};
@@ -999,7 +1094,7 @@ add(app,el('h1',null,'Настройки'),q,group(who),box);nav()}
 if(T)start().catch(fail);else login();
 `;
 
-const page = (title, script) => new Response('<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#000000"><meta name="color-scheme" content="dark"><link rel="icon" href="' + LOGO + '"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap"><title>' + title + '</title><style>' + CSS + '</style></head><body><div id="app"></div><script>var LOGO="' + LOGO + '";' + script + '</script></body></html>', { headers: { "content-type": "text/html; charset=utf-8", "x-frame-options": "DENY" } });
+const page = (title, script) => new Response('<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#000000"><meta name="color-scheme" content="dark"><link rel="icon" href="' + LOGO + '"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&family=Press+Start+2P&family=Pixelify+Sans&family=Comfortaa&family=Lobster&family=Caveat&family=Russo+One&family=Unbounded&display=swap"><title>' + title + '</title><style>' + CSS + '</style></head><body><div id="app"></div><script>var LOGO="' + LOGO + '";' + script + '</script></body></html>', { headers: { "content-type": "text/html; charset=utf-8", "x-frame-options": "DENY" } });
 
 export default {
   async fetch(req, env) {
@@ -1042,7 +1137,7 @@ export default {
       return new Response("Not found", { status: 404 });
     } catch (e) {
       const m = String(e.message);
-      if (m.includes("no_rubies")) e = new Err("Не хватает рубинов");
+      if (m.includes("no_rubies")) e = new Err("Не хватает Stars");
       else if (m.includes("UNIQUE") && m.includes("clans")) e = new Err("Такое название или тег заняты");
       if (!(e instanceof Err)) console.log(e.stack);
       const res = json({ error: e instanceof Err ? e.message : "Ошибка сервера" }, e.status || 500);

@@ -45,14 +45,14 @@ add(app,el('div','card','Пользователей: '+data.stats.users+'\nСо�
 
 add(app,el('h2',null,'Выпустить подарок или рамку'));
 var kind=el('select');[['gift','Подарок'],['frame','Рамка на аватарку (PNG с прозрачной серединой)']].forEach(function(x){var o=el('option',null,x[1]);o.value=x[0];add(kind,o)});
-var t=field('Название'),price=field('Цена в рубинах','number'),supply=field('Сколько штук','number'),pic=picker();
+var t=field('Название'),price=field('Цена в Stars','number'),supply=field('Сколько штук','number'),pic=picker();
 add(app,kind,t,price,supply,pic.box,btn('Выпустить',function(){return api('nft_create',{kind:kind.value,title:t.value,price:price.value,supply:supply.value,image:pic.value()}).then(load)},'main'));
 
 add(app,el('h2',null,'Список NFT'));
-data.nfts.forEach(function(n){var card=el('div','card',(n.kind=='frame'?'🖼 ':'🎁 ')+n.title+(n.hidden?' (снят с продажи)':'')+'\n'+n.price+' 💎 · продано '+n.sold+' из '+n.supply);var i=el('img');i.src=S+'/nft/'+n.id;add(card,i,btn(n.hidden?'Вернуть в продажу':'Снять с продажи',act('nft_hide',{id:n.id})));
+data.nfts.forEach(function(n){var card=el('div','card',(n.kind=='frame'?'🖼 ':'🎁 ')+n.title+(n.hidden?' (снят с продажи)':'')+'\n'+n.price+' Stars · продано '+n.sold+' из '+n.supply);var i=el('img');i.src=S+'/nft/'+n.id;add(card,i,btn(n.hidden?'Вернуть в продажу':'Снять с продажи',act('nft_hide',{id:n.id})));
 if(n.kind=='gift'){add(card,btn(openId==n.id?'Закрыть настройки':'⚙️ Настройки NFT',function(){openId=openId==n.id?0:n.id;draw()}))}
 if(openId==n.id&&n.kind=='gift'){var up=field('Цена улучшения','number'),min=field('Минимальная цена на маркете','number');up.value=n.upgrade_price;min.value=n.min_price;
-add(card,el('p',null,'Цена улучшения, 💎'),up,el('p',null,'Минимальная цена на маркете, 💎'),min,btn('Сохранить цены',function(){return api('nft_settings',{id:n.id,upgrade_price:up.value,min_price:min.value}).then(load)}),el('h3',null,'Улучшения'));
+add(card,el('p',null,'Цена улучшения, Stars'),up,el('p',null,'Минимальная цена на маркете, Stars'),min,btn('Сохранить цены',function(){return api('nft_settings',{id:n.id,upgrade_price:up.value,min_price:min.value}).then(load)}),el('h3',null,'Улучшения'));
 data.variants.filter(function(v){return v.nft_id==n.id}).forEach(function(v){var s=el('div','stage');s.style.background='radial-gradient(circle,'+v.color1+','+v.color2+')';var im=el('img');im.src=S+'/v/'+v.id;add(s,im);add(card,s,el('p',null,v.name+' · шанс '+v.weight+(v.hidden?' · выключено':'')),btn(v.hidden?'Включить':'Выключить',act('variant_hide',{id:v.id})))});
 var vn=field('Название улучшения'),c1=field('','color'),c2=field('','color'),w=field('Шанс (чем больше, тем чаще)','number'),vp=picker();c1.value='#3a7bd5';c2.value='#0b1a33';w.value=10;
 add(card,el('h3',null,'Добавить улучшение'),vn,el('p',null,'Фон: центр и края'),c1,c2,w,vp.box,btn('Добавить',function(){return api('variant_add',{id:n.id,name:vn.value,color1:c1.value,color2:c2.value,weight:w.value,image:vp.value()}).then(load)},'main'))}
@@ -64,9 +64,9 @@ add(app,el('h2',null,'Анонимные номера +888'),p888,btn('Сохр�
 add(app,el('h2',null,'Люди'));
 var q=field('Поиск по имени, юзернейму, номеру'),list=el('div');q.value=find;add(app,q,list);
 function people(){list.textContent='';data.users.filter(function(u){return (u.name+' '+(u.username||'')+' '+u.phone).toLowerCase().indexOf(find.toLowerCase())>=0}).forEach(function(u){
-var amount=field('Сколько рубинов (с минусом — списать)','number');
-var card=add(el('div','card',u.name+(u.verified?' ✅':'')+(u.frozen?' ❄️':'')+(u.premium?' ★':'')+(u.banned?' ⛔':'')+'\n@'+(u.username||'—')+' · '+u.phone+'\nБаланс: '+u.rubies+' 💎'),amount,
-btn('Выдать 💎',function(){return api('rubies',{id:u.id,amount:amount.value}).then(load)}),
+var amount=field('Сколько Stars (с минусом — списать)','number');
+var card=add(el('div','card',u.name+(u.verified?' ✅':'')+(u.frozen?' ❄️':'')+(u.premium?' ★':'')+(u.banned?' ⛔':'')+'\n@'+(u.username||'—')+' · '+u.phone+'\nБаланс: '+u.rubies+' Stars'),amount,
+btn('Выдать Stars',function(){return api('rubies',{id:u.id,amount:amount.value}).then(load)}),
 btn('Premium +30 дней',act('premium',{id:u.id},'Выдать Premium '+u.name+'?')),
 btn(u.frozen?'Разморозить':'Заморозить',act('freeze',{id:u.id},u.frozen?null:'Заморозить '+u.name+'?')),
 btn(u.banned?'Разбанить':'Бан',act('ban',{id:u.id},u.banned?null:'Забанить '+u.name+'?')));if(u.phone.indexOf('+888')!==0)add(card,btn('Выдать номер +888',act('number888',{id:u.id},'Заменить номер '+u.name+' на +888?')));verifyBox(card,'verify',u);add(list,card)})}
